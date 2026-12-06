@@ -1,4 +1,402 @@
-@media (max-width: 768px) {
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ふらんず更新チェッカー</title>
+  <link rel="icon" type="image/png" href="./favicon.png" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-hover: #26354d;
+      --border: #334155;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --site-accent: #818cf8;
+      --new-bg: #ef4444;
+      --warn-bg: #d97706;
+      --read-btn: #0284c7;
+      --unread-btn: #334155;
+      --edit-btn: #475569;
+      --danger-btn: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 0 16px 24px;
+      line-height: 1.4;
+    }
+    .container { max-width: 1240px; margin: 0 auto; }
+    .sticky-top {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--bg);
+      padding-top: 14px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+      box-shadow: 0 8px 18px rgba(2, 6, 23, 0.55);
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .brand-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .site-logo {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      object-fit: cover;
+      display: block;
+    }
+    h1 { font-size: 1.25rem; margin: 0; }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .filter-drawer {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .filter-toggle-btn {
+      display: none;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .filter-toggle-btn.has-active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .status-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .site-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-group-label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-weight: 600;
+      margin-right: 4px;
+      flex-shrink: 0;
+    }
+    .tab {
+      background: var(--surface);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+    .tab.active {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+    }
+    .site-tab {
+      background: var(--surface);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      padding: 4px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .site-tab:hover {
+      border-color: var(--site-accent);
+      color: var(--text);
+    }
+    .site-tab.active {
+      background: var(--site-accent);
+      color: #0f172a;
+      border-color: var(--site-accent);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .panel[hidden] { display: none; }
+    .panel-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+      color: var(--accent);
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 8px;
+      align-items: center;
+    }
+    .form-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .filter-label {
+      font-size: 0.875rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .search-box, .input-field, .select-field {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.875rem;
+      width: 100%;
+    }
+    .search-box { width: auto; min-width: 180px; }
+    .row-check {
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+      accent-color: var(--accent);
+    }
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.875rem;
+    }
+    th, td {
+      padding: 8px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th {
+      background: #162032;
+      color: var(--text-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    tr:hover { background: var(--surface-hover); }
+    tr.is-read { opacity: 0.55; }
+    .thumb-box {
+      width: 40px;
+      height: 54px;
+      border-radius: 4px;
+      overflow: hidden;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 0.65rem;
+      color: var(--text-muted);
+    }
+    .thumb-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .title-cell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .status-badges {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+    }
+    .badge-new {
+      display: inline-block;
+      background: var(--new-bg);
+      color: #fff;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .badge-warn {
+      display: inline-block;
+      background: var(--warn-bg);
+      color: #fff;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+      cursor: help;
+    }
+    .site-tag {
+      display: inline-block;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      padding: 2px 8px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+    .title-link {
+      color: var(--text);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .title-link:hover { color: var(--accent); text-decoration: underline; }
+    .btn {
+      border: none;
+      border-radius: 5px;
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-accent { background: var(--accent); color: #0f172a; }
+    .btn-read { background: var(--read-btn); color: #fff; }
+    .btn-unread { background: var(--unread-btn); color: var(--text-muted); border: 1px solid var(--border); }
+    .btn-edit { background: var(--edit-btn); color: var(--text); }
+    .btn-danger { background: var(--danger-btn); color: #fecaca; }
+    .action-cell { display: flex; gap: 6px; align-items: center; }
+    .meta { font-size: 0.78rem; color: var(--text-muted); }
+
+    @media (max-width: 768px) {
+      body { padding: 0 8px 18px; }
+      .sticky-top {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        padding-top: 8px;
+        padding-bottom: 4px;
+        margin-bottom: 8px;
+        box-shadow: 0 6px 14px rgba(2, 6, 23, 0.65);
+      }
+      header {
+        gap: 4px;
+        margin-bottom: 5px;
+      }
+      h1 { font-size: 1rem; }
+      .site-logo { width: 20px; height: 20px; }
+      .controls {
+        width: 100%;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .filter-toggle-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .filter-drawer {
+        display: none;
+        width: 100%;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 7px 8px;
+        margin-top: 2px;
+      }
+      .filter-drawer.is-open {
+        display: flex;
+      }
+      .search-box {
+        width: 100%;
+        min-width: 0;
+        padding: 4px 8px;
+        font-size: 0.8rem;
+      }
+      .filter-label { font-size: 0.76rem; }
+      .status-group {
+        gap: 6px;
+      }
+      .status-group .meta { font-size: 0.68rem; }
+      .tabs {
+        gap: 4px;
+        margin-bottom: 5px;
+        padding-bottom: 5px;
+      }
+      .tab {
+        padding: 3px 8px;
+        font-size: 0.74rem;
+      }
       .tab-group-label { display: none; }
       .site-tabs {
         flex-wrap: nowrap;
@@ -10,15 +408,51 @@
         padding-bottom: 5px;
       }
       .site-tabs::-webkit-scrollbar { display: none; }
-
+      .site-tab {
+        padding: 3px 8px;
+        font-size: 0.72rem;
+      }
+      .toolbar {
+        padding: 5px 7px;
+        gap: 4px;
+      }
+      .toolbar-group {
+        gap: 4px;
+      }
+      .toolbar .btn {
+        padding: 4px 7px;
+        font-size: 0.7rem;
+      }
+      .toolbar .meta {
+        font-size: 0.68rem;
+      }
+      .table-wrap {
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        overflow: visible;
+      }
+      table, thead, tbody, th, tr, td {
+        display: block;
+        width: 100%;
+      }
+      thead { display: none; }
       tr {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
         padding: 8px 10px;
         margin-bottom: 7px;
-        border-radius: 8px;
+        display: grid;
         grid-template-columns: 20px 40px 1fr;
         grid-template-rows: auto auto auto;
         gap: 4px 8px;
         align-items: center;
+      }
+      tr:hover { background: var(--surface-hover); }
+      td {
+        padding: 0;
+        border-bottom: none;
       }
       td:nth-child(1) {
         grid-column: 1;
@@ -93,3 +527,404 @@
         font-size: 0.72rem;
       }
     }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="sticky-top">
+      <header>
+        <div class="brand-title">
+          <img src="./favicon.png" alt="" class="site-logo" />
+          <h1>ふらんず更新チェッカー</h1>
+        </div>
+        <div class="controls">
+          <div class="status-group">
+            <span class="meta" id="statusText">同期中...</span>
+            <span class="meta" id="lastCheckedText">最終確認: -</span>
+          </div>
+          <button type="button" class="filter-toggle-btn" id="filterToggleBtn" aria-expanded="false" aria-controls="filterDrawer" onclick="toggleFilterDrawer()">
+            🔍 絞り込み
+          </button>
+          <div class="filter-drawer" id="filterDrawer">
+            <input type="text" id="searchInput" class="search-box" placeholder="作品名・サイト検索..." />
+            <label class="filter-label">
+              <input type="checkbox" id="unreadOnly" /> 未読(NEW)のみ表示
+            </label>
+          </div>
+        </div>
+      </header>
+
+      <div class="tabs" id="categoryTabs"></div>
+      <div class="site-tabs" id="siteTabs"></div>
+
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <button type="button" class="btn btn-accent" onclick="toggleAddPanel()">＋ 作品・カテゴリを追加</button>
+          <button type="button" class="btn btn-read" id="bulkReadBtn" onclick="bulkSelectedRead(true)" disabled>選択を既読にする</button>
+          <button type="button" class="btn btn-unread" id="bulkUnreadBtn" onclick="bulkSelectedRead(false)" disabled>選択を未読に戻す</button>
+          <button type="button" class="btn btn-danger" id="bulkDeleteBtn" onclick="bulkSelectedDelete()" disabled>選択を削除</button>
+        </div>
+        <div class="toolbar-group">
+          <span class="meta" id="selectedCountText">選択 0件</span>
+          <span class="meta" id="filteredCountText">表示 0件</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="addPanel" hidden>
+      <div class="panel-title">新規登録</div>
+      <form class="form-grid" onsubmit="handleAddItem(event)">
+        <input type="text" id="newTitle" class="input-field" placeholder="作品名（必須）" required />
+        <input type="url" id="newUrl" class="input-field" placeholder="URL https://...（必須）" required />
+        <input type="text" id="newSite" class="input-field" placeholder="サイト名（例：ヤンマガWeb）" />
+        <select id="newCategorySelect" class="select-field" onchange="syncCustomCategoryInput()"></select>
+        <input type="text" id="newCategoryCustom" class="input-field" placeholder="新規カテゴリ名（英字・日本語OK）" hidden />
+        <button type="submit" class="btn btn-accent" id="addSubmitBtn">追加する</button>
+      </form>
+    </div>
+
+    <div class="panel" id="editPanel" hidden>
+      <div class="panel-title">登録情報の編集</div>
+      <form class="form-grid" onsubmit="handleSaveEdit(event)">
+        <input type="hidden" id="editId" />
+        <input type="text" id="editTitle" class="input-field" placeholder="作品名（必須）" required />
+        <input type="url" id="editUrl" class="input-field" placeholder="URL https://...（必須）" required />
+        <input type="text" id="editSite" class="input-field" placeholder="サイト名" required />
+        <select id="editCategorySelect" class="select-field" onchange="syncEditCustomCategoryInput()"></select>
+        <input type="text" id="editCategoryCustom" class="input-field" placeholder="新規カテゴリ名" hidden />
+        <input type="text" id="editEpisode" class="input-field" placeholder="最新話（例：第12話）" />
+        <input type="text" id="editDate" class="input-field" placeholder="更新日（例：2026/12/06）" />
+        <div class="form-actions">
+          <button type="submit" class="btn btn-accent" id="editSaveBtn">保存する</button>
+          <button type="button" class="btn btn-unread" onclick="closeEditPanel()">キャンセル</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 38px;"><input type="checkbox" id="selectAllCheckbox" class="row-check" title="表示中を全選択/解除" onchange="toggleSelectAll(this.checked)" /></th>
+            <th style="width: 82px;">状態</th>
+            <th style="width: 130px;">サイト</th>
+            <th>タイトル（クリックで開く）</th>
+            <th>最新話</th>
+            <th style="width: 110px;">更新日</th>
+            <th style="width: 210px;">操作</th>
+          </tr>
+        </thead>
+        <tbody id="listBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://anwyojxtnlreudojtmcu.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_UXmTTFnJNGQGTMIbqzBFXA_Eo6F4zca";
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const CATEGORY_LABELS = {
+      all: "すべて",
+      manga: "マンガ",
+      video: "動画・配信",
+      other: "その他"
+    };
+
+    let items = [];
+    let customCategories = JSON.parse(localStorage.getItem("custom_categories") || "[]");
+    let currentCategory = "all";
+    let currentSite = "all";
+    let selectedIds = new Set();
+    let lastFilteredItems = [];
+    let isFilterDrawerOpen = false;
+
+    function toggleFilterDrawer() {
+      isFilterDrawerOpen = !isFilterDrawerOpen;
+      syncFilterDrawerUI();
+      if (isFilterDrawerOpen) {
+        document.getElementById("searchInput").focus();
+      }
+    }
+
+    function syncFilterDrawerUI() {
+      const drawer = document.getElementById("filterDrawer");
+      const btn = document.getElementById("filterToggleBtn");
+      const hasKeyword = Boolean(document.getElementById("searchInput").value.trim());
+      const isUnreadOnly = document.getElementById("unreadOnly").checked;
+      const isActive = hasKeyword || isUnreadOnly;
+
+      drawer.classList.toggle("is-open", isFilterDrawerOpen);
+      btn.setAttribute("aria-expanded", String(isFilterDrawerOpen));
+      btn.classList.toggle("has-active", isActive);
+      btn.textContent = isActive ? "🔍 絞り込み・中" : "🔍 絞り込み";
+    }
+
+    function saveCustomCategories() {
+      localStorage.setItem("custom_categories", JSON.stringify(customCategories));
+    }
+
+    function getAllCategories() {
+      const fromItems = items.map(i => i.category).filter(Boolean);
+      const base = ["manga", "video", "other"];
+      return [...new Set([...base, ...customCategories, ...fromItems])];
+    }
+
+    function formatJstShort(isoStr) {
+      if (!isoStr) return "";
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return "";
+      return new Intl.DateTimeFormat("ja-JP", {
+        timeZone: "Asia/Tokyo",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit"
+      }).format(d);
+    }
+
+    function getLatestCheckedIso() {
+      let maxMs = 0;
+      let latestIso = "";
+      for (const item of items) {
+        if (!item.last_checked_at) continue;
+        const ms = Date.parse(item.last_checked_at);
+        if (!Number.isNaN(ms) && ms > maxMs) {
+          maxMs = ms;
+          latestIso = item.last_checked_at;
+        }
+      }
+      return latestIso;
+    }
+
+    function getFetchWarning(item) {
+      if (!item || String(item.id || "").startsWith("user-")) return "";
+      const reasons = [];
+      if (!item.latest_episode || !String(item.latest_episode).trim()) {
+        reasons.push("最新話が未取得");
+      }
+      if (item.last_checked_at) {
+        const checkedMs = Date.parse(item.last_checked_at);
+        if (!Number.isNaN(checkedMs) && Date.now() - checkedMs > 36 * 60 * 60 * 1000) {
+          reasons.push("最終確認から36時間以上経過");
+        }
+      } else {
+        reasons.push("確認日時なし");
+      }
+      return reasons.join(" / ");
+    }
+
+    async function loadItems() {
+      document.getElementById("statusText").textContent = "読込中...";
+      const { data, error } = await db.from("manga_items").select("*");
+      if (error) {
+        document.getElementById("statusText").textContent = "読込エラー: " + error.message;
+        return;
+      }
+      items = data || [];
+      const existingSet = new Set(items.map(i => i.id));
+      selectedIds = new Set([...selectedIds].filter(id => existingSet.has(id)));
+      render();
+    }
+
+    function renderThumb(item) {
+      if (item.thumbnail_url) {
+        return `<div class="thumb-box"><img src="${escapeAttr(item.thumbnail_url)}" alt="" referrerpolicy="no-referrer" onerror="this.parentElement.innerHTML='NO IMG'" /></div>`;
+      }
+      return `<div class="thumb-box">IMG</div>`;
+    }
+
+    function renderTabs() {
+      const categories = ["all", ...getAllCategories()];
+      const tabsEl = document.getElementById("categoryTabs");
+      tabsEl.innerHTML = categories.map(cat => {
+        const count = cat === "all"
+          ? items.filter(i => !i.is_read).length
+          : items.filter(i => i.category === cat && !i.is_read).length;
+        const label = CATEGORY_LABELS[cat] || cat;
+        return `<button type="button" class="tab ${cat === currentCategory ? "active" : ""}" onclick="selectCategory('${escapeAttr(cat)}')">
+          ${escapeHtml(label)} (${count})
+        </button>`;
+      }).join("");
+    }
+
+    function renderSiteTabs() {
+      const categoryItems = currentCategory === "all"
+        ? items
+        : items.filter(i => i.category === currentCategory);
+
+      const sites = [...new Set(categoryItems.map(i => i.site).filter(Boolean))];
+      if (currentSite !== "all" && !sites.includes(currentSite)) {
+        currentSite = "all";
+      }
+
+      const siteTabsEl = document.getElementById("siteTabs");
+      const allUnread = categoryItems.filter(i => !i.is_read).length;
+
+      const htmlParts = [
+        `<span class="tab-group-label">サイト別:</span>`,
+        `<button type="button" class="site-tab ${currentSite === "all" ? "active" : ""}" onclick="selectSite('all')">
+          すべて (${allUnread}/${categoryItems.length})
+        </button>`
+      ];
+
+      sites.forEach(site => {
+        const siteItems = categoryItems.filter(i => i.site === site);
+        const unreadCount = siteItems.filter(i => !i.is_read).length;
+        htmlParts.push(`
+          <button type="button" class="site-tab ${currentSite === site ? "active" : ""}" onclick="selectSite('${escapeAttr(site)}')">
+            ${escapeHtml(site)} (${unreadCount}/${siteItems.length})
+          </button>
+        `);
+      });
+
+      siteTabsEl.innerHTML = htmlParts.join("");
+    }
+
+    function populateCategorySelect(selectId, selectedValue) {
+      const selectEl = document.getElementById(selectId);
+      const cats = getAllCategories();
+      const options = cats.map(cat => {
+        const label = CATEGORY_LABELS[cat] || cat;
+        const selected = cat === selectedValue ? "selected" : "";
+        return `<option value="${escapeAttr(cat)}" ${selected}>${escapeHtml(label)}</option>`;
+      });
+      options.push(`<option value="__new__">＋ 新しいカテゴリを作成...</option>`);
+      selectEl.innerHTML = options.join("");
+    }
+
+    function renderCategorySelect() {
+      const defaultCat = currentCategory !== "all" ? currentCategory : "manga";
+      populateCategorySelect("newCategorySelect", defaultCat);
+      syncCustomCategoryInput();
+    }
+
+    function syncCustomCategoryInput() {
+      const selectEl = document.getElementById("newCategorySelect");
+      const customInput = document.getElementById("newCategoryCustom");
+      const isNew = selectEl.value === "__new__";
+      customInput.hidden = !isNew;
+      customInput.required = isNew;
+      if (isNew) customInput.focus();
+    }
+
+    function syncEditCustomCategoryInput() {
+      const selectEl = document.getElementById("editCategorySelect");
+      const customInput = document.getElementById("editCategoryCustom");
+      const isNew = selectEl.value === "__new__";
+      customInput.hidden = !isNew;
+      customInput.required = isNew;
+      if (isNew) customInput.focus();
+    }
+
+    function toggleAddPanel() {
+      const panel = document.getElementById("addPanel");
+      const nextHidden = !panel.hidden;
+      panel.hidden = nextHidden;
+      if (!nextHidden) {
+        document.getElementById("editPanel").hidden = true;
+        renderCategorySelect();
+        if (currentSite !== "all") {
+          document.getElementById("newSite").value = currentSite;
+        }
+        document.getElementById("newTitle").focus();
+      }
+    }
+
+    function openEditPanel(id) {
+      const target = items.find(i => i.id === id);
+      if (!target) return;
+
+      document.getElementById("addPanel").hidden = true;
+      document.getElementById("editPanel").hidden = false;
+      document.getElementById("editId").value = target.id;
+      document.getElementById("editTitle").value = target.title || "";
+      document.getElementById("editUrl").value = target.url || "";
+      document.getElementById("editSite").value = target.site || "";
+      document.getElementById("editEpisode").value = target.latest_episode || "";
+      document.getElementById("editDate").value = target.updated_at || "";
+
+      populateCategorySelect("editCategorySelect", target.category || "manga");
+      document.getElementById("editCategoryCustom").value = "";
+      document.getElementById("editCategoryCustom").hidden = true;
+      document.getElementById("editCategoryCustom").required = false;
+      document.getElementById("editPanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      document.getElementById("editTitle").focus();
+    }
+
+    function closeEditPanel() {
+      document.getElementById("editPanel").hidden = true;
+      document.getElementById("editId").value = "";
+    }
+
+    async function handleSaveEdit(event) {
+      event.preventDefault();
+      const id = document.getElementById("editId").value;
+      const target = items.find(i => i.id === id);
+      if (!target) return;
+
+      const title = document.getElementById("editTitle").value.trim();
+      const url = document.getElementById("editUrl").value.trim();
+      const site = document.getElementById("editSite").value.trim();
+      const episode = document.getElementById("editEpisode").value.trim();
+      const date = document.getElementById("editDate").value.trim();
+      const catSelect = document.getElementById("editCategorySelect");
+      const catCustom = document.getElementById("editCategoryCustom");
+
+      if (!title || !url || !site) return;
+
+      let category = catSelect.value;
+      if (category === "__new__") {
+        category = catCustom.value.trim();
+        if (!category) return;
+        if (!customCategories.includes(category)) {
+          customCategories.push(category);
+          saveCustomCategories();
+        }
+      }
+
+      const saveBtn = document.getElementById("editSaveBtn");
+      saveBtn.disabled = true;
+
+      const updates = {
+        title,
+        url,
+        site,
+        category,
+        latest_episode: episode,
+        updated_at: date
+      };
+
+      const { error } = await db
+        .from("manga_items")
+        .update(updates)
+        .eq("id", id);
+
+      saveBtn.disabled = false;
+
+      if (error) {
+        alert("保存に失敗しました: " + error.message);
+        return;
+      }
+
+      Object.assign(target, updates);
+      closeEditPanel();
+      render();
+    }
+
+    async function handleAddItem(event) {
+      event.preventDefault();
+      const btn = document.getElementById("addSubmitBtn");
+      const titleInput = document.getElementById("newTitle");
+      const urlInput = document.getElementById("newUrl");
+      const siteInput = document.getElementById("newSite");
+      const catSelect = document.getElementById("newCategorySelect");
+      const catCustom = document.getElementById("newCategoryCustom");
+
+      const title = titleInput.value.trim();
+      const url = urlInput.value.trim();
+      if (!title || !url) return;
+
+      let category = catSelect.value;
+      if (category === "__new__") {
