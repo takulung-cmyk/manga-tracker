@@ -653,3 +653,15 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+    # --- テスト用（確認後に削除） ---
+    send_discord_update_embed([
+        {
+            "id": "test-1",
+            "title": "テスト作品タイトル",
+            "site": "マガポケ",
+            "url": "",
+            "latest_episode": "第100話",
+            "updated_at": "2026/12/06",
+        }
+    ])
