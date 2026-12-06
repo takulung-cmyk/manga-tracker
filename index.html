@@ -71,6 +71,29 @@
       gap: 12px;
       flex-wrap: wrap;
     }
+    .filter-drawer {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .filter-toggle-btn {
+      display: none;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .filter-toggle-btn.has-active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
     .status-group {
       display: inline-flex;
       align-items: center;
@@ -183,6 +206,7 @@
       gap: 6px;
       cursor: pointer;
       user-select: none;
+      white-space: nowrap;
     }
     .search-box, .input-field, .select-field {
       background: #0f172a;
@@ -314,8 +338,79 @@
 
     @media (max-width: 768px) {
       body { padding: 0 10px 20px; }
-      .sticky-top { padding-top: 10px; }
-      .search-box { width: 100%; min-width: 0; }
+      .sticky-top {
+        position: static;
+        padding-top: 10px;
+        padding-bottom: 4px;
+        margin-bottom: 8px;
+        box-shadow: none;
+      }
+      header {
+        gap: 6px;
+        margin-bottom: 6px;
+      }
+      h1 { font-size: 1.05rem; }
+      .site-logo { width: 22px; height: 22px; }
+      .controls {
+        width: 100%;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .filter-toggle-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .filter-drawer {
+        display: none;
+        width: 100%;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin-top: 2px;
+      }
+      .filter-drawer.is-open {
+        display: flex;
+      }
+      .search-box {
+        width: 100%;
+        min-width: 0;
+        padding: 5px 8px;
+        font-size: 0.82rem;
+      }
+      .filter-label { font-size: 0.8rem; }
+      .status-group {
+        gap: 6px;
+        font-size: 0.72rem;
+      }
+      .tabs, .site-tabs {
+        gap: 4px;
+        margin-bottom: 6px;
+        padding-bottom: 6px;
+      }
+      .tab {
+        padding: 4px 10px;
+        font-size: 0.78rem;
+      }
+      .site-tab {
+        padding: 3px 9px;
+        font-size: 0.74rem;
+      }
+      .toolbar {
+        padding: 6px 8px;
+        gap: 6px;
+      }
+      .toolbar-group {
+        gap: 5px;
+      }
+      .toolbar .btn {
+        padding: 5px 8px;
+        font-size: 0.74rem;
+      }
+      .toolbar .meta {
+        font-size: 0.72rem;
+      }
       .table-wrap {
         background: transparent;
         border: none;
@@ -415,13 +510,18 @@
           <h1>ふらんず更新チェッカー</h1>
         </div>
         <div class="controls">
-          <input type="text" id="searchInput" class="search-box" placeholder="作品名・サイト検索..." />
-          <label class="filter-label">
-            <input type="checkbox" id="unreadOnly" /> 未読(NEW)のみ表示
-          </label>
           <div class="status-group">
             <span class="meta" id="statusText">同期中...</span>
             <span class="meta" id="lastCheckedText">最終確認: -</span>
+          </div>
+          <button type="button" class="filter-toggle-btn" id="filterToggleBtn" aria-expanded="false" aria-controls="filterDrawer" onclick="toggleFilterDrawer()">
+            🔍 絞り込み
+          </button>
+          <div class="filter-drawer" id="filterDrawer">
+            <input type="text" id="searchInput" class="search-box" placeholder="作品名・サイト検索..." />
+            <label class="filter-label">
+              <input type="checkbox" id="unreadOnly" /> 未読(NEW)のみ表示
+            </label>
           </div>
         </div>
       </header>
@@ -510,6 +610,28 @@
     let currentSite = "all";
     let selectedIds = new Set();
     let lastFilteredItems = [];
+    let isFilterDrawerOpen = false;
+
+    function toggleFilterDrawer() {
+      isFilterDrawerOpen = !isFilterDrawerOpen;
+      syncFilterDrawerUI();
+      if (isFilterDrawerOpen) {
+        document.getElementById("searchInput").focus();
+      }
+    }
+
+    function syncFilterDrawerUI() {
+      const drawer = document.getElementById("filterDrawer");
+      const btn = document.getElementById("filterToggleBtn");
+      const hasKeyword = Boolean(document.getElementById("searchInput").value.trim());
+      const isUnreadOnly = document.getElementById("unreadOnly").checked;
+      const isActive = hasKeyword || isUnreadOnly;
+
+      drawer.classList.toggle("is-open", isFilterDrawerOpen);
+      btn.setAttribute("aria-expanded", String(isFilterDrawerOpen));
+      btn.classList.toggle("has-active", isActive);
+      btn.textContent = isActive ? "🔍 絞り込み・中" : "🔍 絞り込み";
+    }
 
     function saveCustomCategories() {
       localStorage.setItem("custom_categories", JSON.stringify(customCategories));
@@ -994,6 +1116,7 @@
     function render() {
       renderTabs();
       renderSiteTabs();
+      syncFilterDrawerUI();
       if (!document.getElementById("addPanel").hidden) {
         renderCategorySelect();
       }
