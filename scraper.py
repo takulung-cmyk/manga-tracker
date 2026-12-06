@@ -5,11 +5,15 @@ import unicodedata
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
+import requests
 from playwright.sync_api import sync_playwright
 from supabase import create_client
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_SERVICE_KEY = os.environ["SUPABASE_SERVICE_KEY"]
+DISCORD_WEBHOOK_URL = (os.environ.get("DISCORD_WEBHOOK_URL") or "").strip()
+CHECKER_APP_URL = (os.environ.get("CHECKER_APP_URL") or "").strip()
+
 supabase = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
 
 JST = ZoneInfo("Asia/Tokyo")
@@ -509,6 +513,41 @@ def extract_metadata(page, url: str, site: str, fallback_title: str):
     return title, thumbnail_url, latest_episode, published_date
 
 
+def send_discord_update_embed(notified_items: list[dict]) -> None:
+    if not notified_items:
+        print("No updated items to notify.")
+        return
+
+    if not DISCORD_WEBHOOK_URL:
+        print("DISCORD_WEBHOOK_URL is not set; skipping Discord notification.")
+        return
+
+    count = len(notified_items)
+    checker_line = f"\n\n[ふらんず更新チェッカーを開く]({CHECKER_APP_URL})" if CHECKER_APP_URL else ""
+
+    if count >= 5:
+        description = f"更新が **{count}件** ありました。\nほか多数あります。{checker_line}"
+    else:
+        lines = []
+        for item in notified_items:
+            lines.append(
+                f"・**{item['title']}**（{item['site']} / {item['latest_episode']} / {item['updated_at']}）"
+            )
+        description = "\n".join(lines) + checker_line
+
+    embed = {
+        "title": f"マンガ更新通知（{count}件）",
+        "description": description,
+        "color": 0x38BDF8,
+    }
+    if CHECKER_APP_URL:
+        embed["url"] = CHECKER_APP_URL
+
+    res = requests.post(DISCORD_WEBHOOK_URL, json={"embeds": [embed]}, timeout=15)
+    res.raise_for_status()
+    print(f"Sent Discord notification for {count} updated item(s).")
+
+
 def main():
     with open("sources.json", "r", encoding="utf-8") as f:
         sources = json.load(f)
@@ -531,6 +570,7 @@ def main():
     targets = sources + extra_sources
 
     now_str = today_jst_str()
+    notified_items: list[dict] = []
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -560,19 +600,34 @@ def main():
 
             final_title = fetched_title or base_title
             final_thumb = thumb or (prev["thumbnail_url"] if prev else "")
-            final_ep = latest_ep or (prev["latest_episode"] if prev else "")
+            prev_ep = (prev.get("latest_episode") or "").strip() if prev else ""
+            prev_date = (prev.get("updated_at") or "").strip() if prev else ""
+            fetched_ep = (latest_ep or "").strip()
+            fetched_date = (pub_date or "").strip()
+
+            final_ep = fetched_ep or prev_ep
 
             if prev is None:
-                final_date = pub_date or now_str
+                final_date = fetched_date or now_str
                 is_read = False
             else:
-                prev_ep = (prev.get("latest_episode") or "").strip()
-                has_new_ep = bool(final_ep and final_ep != prev_ep)
+                ep_changed = bool(prev_ep and fetched_ep and fetched_ep != prev_ep)
+                date_changed = bool(prev_date and fetched_date and fetched_date != prev_date)
+                has_new_ep = ep_changed or date_changed
+
                 if has_new_ep:
-                    final_date = pub_date or now_str
+                    final_date = fetched_date or now_str
                     is_read = False
+                    notified_items.append({
+                        "id": item_id,
+                        "title": final_title,
+                        "site": site_name or "-",
+                        "url": url,
+                        "latest_episode": final_ep or "-",
+                        "updated_at": final_date,
+                    })
                 else:
-                    final_date = pub_date or prev.get("updated_at") or now_str
+                    final_date = fetched_date or prev_date or now_str
                     is_read = prev.get("is_read", False)
 
             record = {
@@ -592,6 +647,8 @@ def main():
             print(f"  Saved: {final_title} | {final_ep} | {final_date} | NEW={not is_read}")
 
         browser.close()
+
+    send_discord_update_embed(notified_items)
 
 
 if __name__ == "__main__":
