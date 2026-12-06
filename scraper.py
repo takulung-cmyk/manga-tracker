@@ -1,7 +1,9 @@
 import json
 import os
 import re
+import unicodedata
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 from supabase import create_client
@@ -46,6 +48,10 @@ def today_jst_str() -> str:
     return datetime.now(JST).strftime("%Y/%m/%d")
 
 
+def normalize_digits(text: str) -> str:
+    return unicodedata.normalize("NFKC", text)
+
+
 def clean_title(raw_title: str) -> str:
     if not raw_title:
         return ""
@@ -70,7 +76,140 @@ def extract_heading_title(page) -> str:
     return ""
 
 
-def extract_metadata(page, url: str):
+def parse_valid_date_line(line: str, today_dt) -> str:
+    m = re.match(r"^(20\d{2})[/\.\-年](\d{1,2})[/\.\-月](\d{1,2})日?$", normalize_digits(line).strip())
+    if not m:
+        return ""
+    y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    try:
+        dt = datetime(y, mo, d).date()
+        if dt <= today_dt:
+            return f"{y:04d}/{mo:02d}/{d:02d}"
+    except ValueError:
+        pass
+    return ""
+
+
+def extract_yanmaga_episode_and_date(lines: list[str], work_title: str) -> tuple[str, str]:
+    """ヤンマガWeb専用：話数リストから最新話（最大話数・直近公開日）を抽出"""
+    today_dt = datetime.now(JST).date()
+    norm_title = normalize_digits(work_title or "").strip()
+
+    # 例: 「第122話 乙女の奥へ繋げたら」「第12話 〇〇」「#45」「その10」
+    ep_pattern = re.compile(
+        r"^(?:第\s*|#|Episode\s*|その)(\d+(?:\.\d+)?)\s*(?:話|幕|章|回)?(?:\s+|$|[^\d])",
+        re.IGNORECASE,
+    )
+    vol_pattern = re.compile(r"第?\s*\d+\s*巻")
+    promo_pattern = re.compile(r"(発売中|予約|配信|初回無料|キャンペーン|宣伝|予告|PV)")
+
+    dated_candidates = []
+    undated_candidates = []
+
+    for idx, raw_line in enumerate(lines):
+        if len(raw_line) > 80:
+            continue
+
+        norm_line = normalize_digits(raw_line).strip()
+        if vol_pattern.search(norm_line) and "話" not in norm_line:
+            continue
+        if promo_pattern.search(norm_line) and not re.search(r"第\s*\d+\s*話", norm_line):
+            continue
+
+        m = ep_pattern.match(norm_line)
+        if not m:
+            continue
+
+        ep_num = float(m.group(1))
+        is_first_ep_title_banner = (
+            ep_num == 1.0
+            and norm_title
+            and norm_title in norm_line
+        )
+        if is_first_ep_title_banner:
+            continue
+
+        found_date = ""
+        for back in (1, 2):
+            if idx - back >= 0:
+                d_str = parse_valid_date_line(lines[idx - back], today_dt)
+                if d_str:
+                    found_date = d_str
+                    break
+
+        entry = (ep_num, -idx, raw_line, found_date)
+        if found_date:
+            dated_candidates.append(entry)
+        else:
+            undated_candidates.append(entry)
+
+    # 日付付きのエピソード行がある場合はそれを最優先（日付が同じなら話数が大きい順、同話数なら上側＝新着順）
+    if dated_candidates:
+        dated_candidates.sort(key=lambda x: (x[3], x[0], x[1]), reverse=True)
+        _, _, best_ep, best_date = dated_candidates[0]
+        return best_ep, best_date
+
+    if undated_candidates:
+        undated_candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        _, _, best_ep, _ = undated_candidates[0]
+        return best_ep, ""
+
+    return "", ""
+
+
+def extract_generic_episode_and_date(lines: list[str], work_title: str) -> tuple[str, str]:
+    """他サイト向け汎用抽出"""
+    today_dt = datetime.now(JST).date()
+    norm_title = normalize_digits(work_title or "").strip()
+
+    ep_num_pattern = re.compile(
+        r"^(?:第\s*|#|Episode\s*|その)(\d+(?:\.\d+)?)\s*(?:話|幕|章|回)?",
+        re.IGNORECASE,
+    )
+    vol_sale_pattern = re.compile(r"巻\s*(?:発売|予約|配信)")
+    candidates = []
+
+    for idx, raw_line in enumerate(lines):
+        if len(raw_line) >= 70 or vol_sale_pattern.search(raw_line):
+            continue
+
+        norm_line = normalize_digits(raw_line)
+        m = ep_num_pattern.search(norm_line)
+        if not m:
+            continue
+
+        ep_num = float(m.group(1))
+        is_promo_first = (
+            ep_num == 1.0
+            and norm_title
+            and norm_title in norm_line
+        )
+
+        found_date = ""
+        for back in (1, 2):
+            if idx - back >= 0:
+                d_str = parse_valid_date_line(lines[idx - back], today_dt)
+                if d_str:
+                    found_date = d_str
+                    break
+
+        score = (-1 if is_promo_first else 0, ep_num, -idx)
+        candidates.append((score, raw_line, found_date))
+
+    if not candidates:
+        return "", ""
+
+    candidates.sort(key=lambda x: x[0], reverse=True)
+    _, best_ep, best_date = candidates[0]
+    return best_ep, best_date
+
+
+def is_yanmaga_site(site: str, url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return "yanmaga.jp" in host or "ヤンマガ" in (site or "")
+
+
+def extract_metadata(page, url: str, site: str, fallback_title: str):
     page.goto(url, wait_until="domcontentloaded", timeout=45000)
     page.wait_for_timeout(3000)
 
@@ -82,6 +221,7 @@ def extract_metadata(page, url: str):
         heading_title
         or clean_title(og_title)
         or clean_title(page_title)
+        or fallback_title
     )
 
     thumbnail_url = page.locator('meta[property="og:image"]').get_attribute("content") or ""
@@ -89,17 +229,12 @@ def extract_metadata(page, url: str):
     body_text = page.inner_text("body")
     lines = [re.sub(r"\s+", " ", line).strip() for line in body_text.splitlines() if line.strip()]
 
-    latest_episode = ""
-    # 単行本「第〇巻 発売中！」を除外しつつ、話数（第〇話 / #〇 / Episode 〇 / その〇）を優先
-    ep_pattern = re.compile(r"^(第\s*\d+[\d\.\-話幕章]*|#\d+|Episode\s*\d+|その\d+)", re.IGNORECASE)
-    vol_sale_pattern = re.compile(r"巻\s*(発売|予約|配信)")
+    if is_yanmaga_site(site, url):
+        latest_episode, published_date = extract_yanmaga_episode_and_date(lines, title)
+    else:
+        latest_episode, published_date = extract_generic_episode_and_date(lines, title)
 
-    for line in lines:
-        if len(line) < 60 and ep_pattern.search(line) and not vol_sale_pattern.search(line):
-            latest_episode = line
-            break
-
-    return title, thumbnail_url, latest_episode
+    return title, thumbnail_url, latest_episode, published_date
 
 
 def main():
@@ -109,7 +244,6 @@ def main():
     existing_res = supabase.table("manga_items").select("*").execute()
     existing_map = {row["id"]: row for row in (existing_res.data or [])}
 
-    # 既存DBにあるユーザー追加アイテムも巡回対象に含める
     source_ids = {s["id"] for s in sources}
     extra_sources = [
         {
@@ -137,40 +271,42 @@ def main():
         for src in targets:
             item_id = src["id"]
             url = src["url"]
-            print(f"Checking: {item_id} -> {url}")
+            prev = existing_map.get(item_id)
+            site_name = (prev.get("site") if prev else None) or src.get("site", "")
+            print(f"Checking: {item_id} ({site_name}) -> {url}")
+
+            prev_title = prev["title"] if (prev and clean_title(prev.get("title", ""))) else ""
+            base_title = prev_title or src["title"]
 
             try:
-                fetched_title, thumb, latest_ep = extract_metadata(page, url)
+                fetched_title, thumb, latest_ep, pub_date = extract_metadata(
+                    page, url, site_name, base_title
+                )
             except Exception as e:
                 print(f"  Error fetching {item_id}: {e}")
                 continue
 
-            prev = existing_map.get(item_id)
-            prev_title = prev["title"] if (prev and clean_title(prev.get("title", ""))) else ""
-            final_title = fetched_title or prev_title or src["title"]
+            final_title = fetched_title or base_title
             final_thumb = thumb or (prev["thumbnail_url"] if prev else "")
             final_ep = latest_ep or (prev["latest_episode"] if prev else "")
 
             if prev is None:
-                # 新規登録時は今日の日付を基準日として記録（未読）
-                final_date = now_str
+                final_date = pub_date or now_str
                 is_read = False
             else:
                 prev_ep = (prev.get("latest_episode") or "").strip()
                 has_new_ep = bool(final_ep and final_ep != prev_ep)
                 if has_new_ep:
-                    # 最新話が変わった日（＝最新話が追加された日）に更新
-                    final_date = now_str
+                    final_date = pub_date or now_str
                     is_read = False
                 else:
-                    # 最新話が変わっていなければ、以前記録した「最後に最新話が追加された日」を維持
-                    final_date = prev.get("updated_at") or now_str
+                    final_date = pub_date or prev.get("updated_at") or now_str
                     is_read = prev.get("is_read", False)
 
             record = {
                 "id": item_id,
                 "category": (prev.get("category") if prev else None) or src.get("category", "manga"),
-                "site": (prev.get("site") if prev else None) or src["site"],
+                "site": site_name,
                 "title": final_title,
                 "thumbnail_url": final_thumb,
                 "latest_episode": final_ep,
