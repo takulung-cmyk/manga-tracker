@@ -9,33 +9,76 @@ SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_SERVICE_KEY = os.environ["SUPABASE_SERVICE_KEY"]
 supabase = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
 
+# サイト名・説明文としてそのまま入りやすい文字列を除外/整形するパターン
+JUNK_PATTERNS = [
+    r"\s*[|｜\-－/／]\s*ヤンマガWeb.*$",
+    r"\s*[|｜\-－/／]\s*マガポケ.*$",
+    r"\s*[|｜\-－/／]\s*カドコミ.*$",
+    r"\s*[|｜\-－/／]\s*ComicWalker.*$",
+    r"\s*[|｜\-－/／]\s*チャンピオンクロス.*$",
+    r"\s*[|｜\-－/／]\s*ヤングチャンピオン.*$",
+    r"\s*[|｜\-－/／]\s*ヤングアニマル.*$",
+    r"\s*[|｜\-－/／]\s*キミコミ.*$",
+    r"\s*[|｜\-－/／]\s*少年マガジン公式.*$",
+    r"\s*[|｜\-－/／]\s*KADOKAWAの無料漫画.*$",
+    r"^マガポケ\s*[|｜\-－]?\s*少年マガジン公式無料漫画アプリ.*$",
+    r"^ヤンマガWeb\s*[-－|｜]?\s*マンガ・グラビアが毎日無料！?.*$",
+    r"^カドコミ\s*\(コミックウォーカー\)\s*[|｜\-－]?\s*KADOKAWAの無料漫画が読める！?.*$",
+]
+
+SITE_ONLY_TITLES = {
+    "マガポケ",
+    "マガポケ | 少年マガジン公式無料漫画アプリ",
+    "マガポケ｜少年マガジン公式無料漫画アプリ",
+    "ヤンマガWeb",
+    "ヤンマガWeb - マンガ・グラビアが毎日無料！",
+    "カドコミ",
+    "カドコミ (コミックウォーカー) | KADOKAWAの無料漫画が読める！",
+    "カドコミ（コミックウォーカー）｜KADOKAWAの無料漫画が読める！",
+    "ComicWalker",
+    "チャンピオンクロス",
+}
+
 
 def clean_title(raw_title: str) -> str:
     if not raw_title:
         return ""
-    patterns = [
-        r"\s*[|｜\-－]\s*ヤンマガWeb.*$",
-        r"\s*[|｜\-－]\s*マガポケ.*$",
-        r"\s*[|｜\-－]\s*カドコミ.*$",
-        r"\s*[|｜\-－]\s*ComicWalker.*$",
-        r"\s*[|｜\-－]\s*チャンピオンクロス.*$",
-        r"\s*[|｜\-－]\s*ヤングチャンピオン.*$",
-        r"\s*[|｜\-－]\s*ヤングアニマル.*$",
-        r"\s*[|｜\-－]\s*キミコミ.*$",
-    ]
-    title = raw_title.strip()
-    for p in patterns:
-        title = re.sub(p, "", title)
-    return title.strip()
+    title = re.sub(r"\s+", " ", raw_title).strip()
+    for p in JUNK_PATTERNS:
+        title = re.sub(p, "", title, flags=re.IGNORECASE).strip()
+    title = title.strip(" |｜-－/／")
+    if title in SITE_ONLY_TITLES or len(title) <= 1:
+        return ""
+    return title
+
+
+def extract_heading_title(page) -> str:
+    # 作品ページの h1 など、ページ内見出しから作品名らしきものを優先取得
+    for selector in ["h1", "[class*='title'] h1", "[class*='manga-title']", "[class*='work-title']"]:
+        loc = page.locator(selector)
+        count = loc.count()
+        for idx in range(min(count, 5)):
+            txt = loc.nth(idx).inner_text().strip()
+            cleaned = clean_title(txt)
+            if cleaned and len(cleaned) < 80:
+                return cleaned
+    return ""
 
 
 def extract_metadata(page, url: str):
     page.goto(url, wait_until="domcontentloaded", timeout=45000)
     page.wait_for_timeout(3000)
 
-    og_title = page.locator('meta[property="og:title"]').get_attribute("content")
-    page_title = og_title or page.title()
-    title = clean_title(page_title)
+    heading_title = extract_heading_title(page)
+    og_title = page.locator('meta[property="og:title"]').get_attribute("content") or ""
+    page_title = page.title() or ""
+
+    # 見出しが取れれば優先し、ダメなら og:title -> page.title() の順で整形
+    title = (
+        heading_title
+        or clean_title(og_title)
+        or clean_title(page_title)
+    )
 
     thumbnail_url = page.locator('meta[property="og:image"]').get_attribute("content") or ""
 
@@ -93,7 +136,9 @@ def main():
                 continue
 
             prev = existing_map.get(item_id)
-            final_title = fetched_title or (prev["title"] if prev else src["title"])
+            # 以前保存されたサイト名そのものが入っている場合は src["title"] をフォールバックに使う
+            prev_title = prev["title"] if (prev and clean_title(prev.get("title", ""))) else ""
+            final_title = fetched_title or prev_title or src["title"]
             final_thumb = thumb or (prev["thumbnail_url"] if prev else "")
             final_ep = latest_ep or (prev["latest_episode"] if prev else "")
             final_date = updated_at or (prev["updated_at"] if prev else "")
