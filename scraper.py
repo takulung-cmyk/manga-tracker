@@ -234,6 +234,7 @@ def is_top_banner_episode_line(norm_line: str) -> bool:
 
 
 def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -> tuple[str, str]:
+    """マガポケ専用：【満足度***】などのエピソード行から最新話と公開日を抽出"""
     today_dt = datetime.now(JST).date()
     norm_title = normalize_digits(work_title or "").strip()
 
@@ -246,9 +247,12 @@ def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -
     candidates = []
     for idx, raw_line in enumerate(lines):
         norm_line = normalize_digits(raw_line).strip()
-        if is_noise_line(norm_line, today_dt) or promo_pattern.search(norm_line):
+
+        if re.match(r"^【?\s*(?:第\s*1\s*話|満足度\s*1)(?:】|\s|「|$)", norm_line):
             continue
         if is_top_banner_episode_line(norm_line):
+            continue
+        if is_noise_line(norm_line, today_dt) or promo_pattern.search(norm_line):
             continue
         if norm_title and norm_line == norm_title:
             continue
@@ -268,16 +272,17 @@ def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -
                     found_date = d_str
                     break
 
-        if not found_date:
+        if found_date == "2017/08/06" and ep_num <= 1.0:
             continue
-        if ep_num == 1.0 and found_date < "2020/01/01":
+        if not found_date and ep_num <= 1.0:
             continue
 
-        candidates.append((found_date, ep_num, -idx, raw_line))
+        is_manzoku = 1 if "満足度" in norm_line else 0
+        candidates.append((found_date or "", is_manzoku, ep_num, -idx, raw_line))
 
     if candidates:
-        candidates.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
-        best_date, _, _, best_ep = candidates[0]
+        candidates.sort(key=lambda x: (x[0], x[1], x[2], x[3]), reverse=True)
+        best_date, _, _, _, best_ep = candidates[0]
         return strip_trailing_work_title(best_ep, work_title), best_date
 
     return "", ""
