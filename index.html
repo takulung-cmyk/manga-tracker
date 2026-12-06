@@ -83,8 +83,8 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 6px;
-      padding: 5px 10px;
-      font-size: 0.78rem;
+      padding: 4px 9px;
+      font-size: 0.75rem;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
@@ -122,6 +122,7 @@
       color: var(--text-muted);
       font-weight: 600;
       margin-right: 4px;
+      flex-shrink: 0;
     }
     .tab {
       background: var(--surface);
@@ -147,6 +148,7 @@
       cursor: pointer;
       font-size: 0.8rem;
       font-weight: 600;
+      flex-shrink: 0;
     }
     .site-tab:hover {
       border-color: var(--site-accent);
@@ -337,20 +339,22 @@
     .meta { font-size: 0.78rem; color: var(--text-muted); }
 
     @media (max-width: 768px) {
-      body { padding: 0 10px 20px; }
+      body { padding: 0 8px 18px; }
       .sticky-top {
-        position: static;
-        padding-top: 10px;
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        padding-top: 8px;
         padding-bottom: 4px;
         margin-bottom: 8px;
-        box-shadow: none;
+        box-shadow: 0 6px 14px rgba(2, 6, 23, 0.65);
       }
       header {
-        gap: 6px;
-        margin-bottom: 6px;
+        gap: 4px;
+        margin-bottom: 5px;
       }
-      h1 { font-size: 1.05rem; }
-      .site-logo { width: 22px; height: 22px; }
+      h1 { font-size: 1rem; }
+      .site-logo { width: 20px; height: 20px; }
       .controls {
         width: 100%;
         justify-content: space-between;
@@ -367,7 +371,7 @@
         background: var(--surface);
         border: 1px solid var(--border);
         border-radius: 8px;
-        padding: 8px 10px;
+        padding: 7px 8px;
         margin-top: 2px;
       }
       .filter-drawer.is-open {
@@ -376,40 +380,50 @@
       .search-box {
         width: 100%;
         min-width: 0;
-        padding: 5px 8px;
-        font-size: 0.82rem;
+        padding: 4px 8px;
+        font-size: 0.8rem;
       }
-      .filter-label { font-size: 0.8rem; }
+      .filter-label { font-size: 0.76rem; }
       .status-group {
         gap: 6px;
-        font-size: 0.72rem;
       }
-      .tabs, .site-tabs {
+      .status-group .meta { font-size: 0.68rem; }
+      .tabs {
         gap: 4px;
-        margin-bottom: 6px;
-        padding-bottom: 6px;
+        margin-bottom: 5px;
+        padding-bottom: 5px;
       }
       .tab {
-        padding: 4px 10px;
-        font-size: 0.78rem;
-      }
-      .site-tab {
-        padding: 3px 9px;
+        padding: 3px 8px;
         font-size: 0.74rem;
+      }
+      .site-tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 5px;
+        margin-bottom: 5px;
+        padding-bottom: 5px;
+      }
+      .site-tabs::-webkit-scrollbar { display: none; }
+      .site-tab {
+        padding: 3px 8px;
+        font-size: 0.72rem;
       }
       .toolbar {
-        padding: 6px 8px;
-        gap: 6px;
+        padding: 5px 7px;
+        gap: 4px;
       }
       .toolbar-group {
-        gap: 5px;
+        gap: 4px;
       }
       .toolbar .btn {
-        padding: 5px 8px;
-        font-size: 0.74rem;
+        padding: 4px 7px;
+        font-size: 0.7rem;
       }
       .toolbar .meta {
-        font-size: 0.72rem;
+        font-size: 0.68rem;
       }
       .table-wrap {
         background: transparent;
