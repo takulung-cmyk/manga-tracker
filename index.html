@@ -27,17 +27,28 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 16px;
+      padding: 0 16px 24px;
       line-height: 1.4;
     }
     .container { max-width: 1240px; margin: 0 auto; }
+    .sticky-top {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--bg);
+      padding-top: 14px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+      box-shadow: 0 8px 18px rgba(2, 6, 23, 0.55);
+    }
     header {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      margin-bottom: 16px;
+      margin-bottom: 10px;
     }
     h1 { font-size: 1.25rem; margin: 0; }
     .controls {
@@ -50,17 +61,17 @@
       display: flex;
       gap: 6px;
       flex-wrap: wrap;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
       border-bottom: 1px solid var(--border);
-      padding-bottom: 10px;
+      padding-bottom: 8px;
     }
     .site-tabs {
       display: flex;
       gap: 6px;
       flex-wrap: wrap;
       align-items: center;
-      margin-bottom: 12px;
-      padding-bottom: 10px;
+      margin-bottom: 8px;
+      padding-bottom: 8px;
       border-bottom: 1px solid var(--border);
     }
     .tab-group-label {
@@ -109,11 +120,10 @@
       justify-content: space-between;
       align-items: center;
       gap: 10px;
-      margin-bottom: 12px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 10px 12px;
+      padding: 8px 12px;
     }
     .toolbar-group {
       display: flex;
@@ -264,7 +274,8 @@
     .action-cell { display: flex; gap: 6px; align-items: center; }
     .meta { font-size: 0.78rem; color: var(--text-muted); }
     @media (max-width: 768px) {
-      body { padding: 10px; }
+      body { padding: 0 10px 16px; }
+      .sticky-top { padding-top: 10px; }
       th, td { padding: 8px; font-size: 0.8rem; }
       .thumb-box { width: 32px; height: 44px; }
     }
@@ -272,30 +283,32 @@
 </head>
 <body>
   <div class="container">
-    <header>
-      <h1>📚 更新チェック一覧</h1>
-      <div class="controls">
-        <input type="text" id="searchInput" class="search-box" placeholder="作品名・サイト検索..." />
-        <label class="filter-label">
-          <input type="checkbox" id="unreadOnly" /> 未読(NEW)のみ表示
-        </label>
-        <span class="meta" id="statusText">同期中...</span>
-      </div>
-    </header>
+    <div class="sticky-top">
+      <header>
+        <h1>📚 更新チェック一覧</h1>
+        <div class="controls">
+          <input type="text" id="searchInput" class="search-box" placeholder="作品名・サイト検索..." />
+          <label class="filter-label">
+            <input type="checkbox" id="unreadOnly" /> 未読(NEW)のみ表示
+          </label>
+          <span class="meta" id="statusText">同期中...</span>
+        </div>
+      </header>
 
-    <div class="tabs" id="categoryTabs"></div>
-    <div class="site-tabs" id="siteTabs"></div>
+      <div class="tabs" id="categoryTabs"></div>
+      <div class="site-tabs" id="siteTabs"></div>
 
-    <div class="toolbar">
-      <div class="toolbar-group">
-        <button type="button" class="btn btn-accent" onclick="toggleAddPanel()">＋ 作品・カテゴリを追加</button>
-        <button type="button" class="btn btn-read" id="bulkReadBtn" onclick="bulkSelectedRead(true)" disabled>選択を既読にする</button>
-        <button type="button" class="btn btn-unread" id="bulkUnreadBtn" onclick="bulkSelectedRead(false)" disabled>選択を未読に戻す</button>
-        <button type="button" class="btn btn-danger" id="bulkDeleteBtn" onclick="bulkSelectedDelete()" disabled>選択を削除</button>
-      </div>
-      <div class="toolbar-group">
-        <span class="meta" id="selectedCountText">選択 0件</span>
-        <span class="meta" id="filteredCountText">表示 0件</span>
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <button type="button" class="btn btn-accent" onclick="toggleAddPanel()">＋ 作品・カテゴリを追加</button>
+          <button type="button" class="btn btn-read" id="bulkReadBtn" onclick="bulkSelectedRead(true)" disabled>選択を既読にする</button>
+          <button type="button" class="btn btn-unread" id="bulkUnreadBtn" onclick="bulkSelectedRead(false)" disabled>選択を未読に戻す</button>
+          <button type="button" class="btn btn-danger" id="bulkDeleteBtn" onclick="bulkSelectedDelete()" disabled>選択を削除</button>
+        </div>
+        <div class="toolbar-group">
+          <span class="meta" id="selectedCountText">選択 0件</span>
+          <span class="meta" id="filteredCountText">表示 0件</span>
+        </div>
       </div>
     </div>
 
