@@ -72,7 +72,6 @@ def normalize_digits(text: str) -> str:
 
 
 def kanji_to_number(kanji_str: str) -> float:
-    """漢数字（例: 第二十九章 -> 29.0, 第七話 -> 7.0）を数値に変換"""
     s = kanji_str.strip()
     if not s:
         return 0.0
@@ -95,7 +94,6 @@ def clean_title(raw_title: str) -> str:
     if not raw_title:
         return ""
     title = re.sub(r"\s+", " ", raw_title).strip()
-    # 先頭の【コミックス1巻特典情報】や【第二十九章 ...】などの角括弧タグを除去
     title = re.sub(r"^(?:【[^】]*】\s*)+", "", title).strip()
     for p in JUNK_PATTERNS:
         title = re.sub(p, "", title, flags=re.IGNORECASE).strip()
@@ -105,7 +103,20 @@ def clean_title(raw_title: str) -> str:
     return title
 
 
-def extract_heading_title(page) -> str:
+def extract_heading_title(page, site: str = "", url: str = "") -> str:
+    if is_magapoke_site(site, url):
+        # マガポケでは左カラムの作品名見出しを優先（上部の【第1話】...を避ける）
+        for selector in ["[class*='series-title']", "[class*='title'] h2", "[class*='title'] p", "h1", "h2"]:
+            loc = page.locator(selector)
+            count = loc.count()
+            for idx in range(min(count, 8)):
+                txt = loc.nth(idx).inner_text().strip()
+                if re.match(r"^【?(?:第\s*)?\d+話】?", normalize_digits(txt)):
+                    continue
+                cleaned = clean_title(txt)
+                if cleaned and 1 < len(cleaned) < 80:
+                    return cleaned
+
     for selector in ["h1", "[class*='title'] h1", "[class*='manga-title']", "[class*='work-title']"]:
         loc = page.locator(selector)
         count = loc.count()
@@ -119,6 +130,7 @@ def extract_heading_title(page) -> str:
 
 def parse_valid_date_line(line: str, today_dt) -> str:
     norm = normalize_digits(line).strip()
+    norm = re.sub(r"^最新UP!\s*", "", norm).strip()
     m = re.match(r"^(20\d{2})[/\.\-年](\d{1,2})[/\.\-月](\d{1,2})日?$", norm)
     if not m:
         return ""
@@ -133,36 +145,56 @@ def parse_valid_date_line(line: str, today_dt) -> str:
 
 
 def is_noise_line(norm_line: str, today_dt) -> bool:
-    """日付・期限・相対日数・ポイント・UIラベルなどの除外判定"""
     if not norm_line or len(norm_line) > 100:
         return True
     if parse_valid_date_line(norm_line, today_dt):
         return True
-    # 「2026年12月26日 11時00分」「配信期限：...」「次回更新予定日：...」などを除外
-    if re.search(r"(配信期限|次回更新予定|更新予定日|\d{1,2}時\d{2}分)", norm_line):
+    if re.search(r"(配信期限|次回更新予定|更新予定日|\d{1,2}時\d{2}分|話分無料|全\d+\s*話)", norm_line):
         return True
-    # 「623日前」「あと3日」「12時間前」などの相対表記を除外
     if re.match(r"^(あと\s*)?\d+\s*(日|時間|分|秒|週間|ヶ月|か月|カ月|年)\s*(前|後|以内)?$", norm_line):
         return True
-    # 「90P」「90 → 無料」などのポイント表記を除外
     if re.match(r"^P?\s*\d+(\s*→\s*無料)?$", norm_line):
+        return True
+    if re.match(r"^\d{1,3}(?:,\d{3})+$", norm_line):
         return True
     noise_exact = {
         "無料", "初回無料", "更新", "新着順", "最初から", "最新話から",
         "もっと見る", "もっと見る∨", "チャージ完了", "試し読み", "レンタル", "購入",
         "話", "コミックス", "最新話を読む", "1話から読む", "フォロー", "お気に入り",
-        "その他の話は公開終了しました", "連載",
+        "その他の話は公開終了しました", "連載", "最新UP!",
     }
     if norm_line in noise_exact:
         return True
     return False
 
 
+def strip_trailing_work_title(ep_text: str, work_title: str) -> str:
+    """エピソード文字列の末尾に結合された作品タイトルを除去"""
+    cleaned_ep = re.sub(r"\s+", " ", ep_text).strip()
+    if not work_title:
+        return cleaned_ep
+
+    wt = re.sub(r"\s+", " ", work_title).strip()
+    if len(wt) >= 2 and cleaned_ep.endswith(wt):
+        trimmed = cleaned_ep[: -len(wt)].strip(" -－/／|｜・")
+        if trimmed:
+            return trimmed
+
+    norm_ep = normalize_digits(cleaned_ep)
+    norm_wt = normalize_digits(wt)
+    if len(norm_wt) >= 2 and norm_ep.endswith(norm_wt):
+        cut_len = len(norm_wt)
+        trimmed = cleaned_ep[:-cut_len].strip(" -－/／|｜・")
+        if trimmed:
+            return trimmed
+
+    return cleaned_ep
+
+
 def extract_episode_number_score(norm_line: str) -> float:
-    """算用数字・漢数字の両方から話数スコアを算出"""
     s = norm_line.strip().lstrip("【[")
     m = re.match(
-        r"^(?:第\s*|#|Episode\s*|EP\.?\s*|その)?([0-9一二三四五六七八九十百千〇零壱弐参]+(?:[\.\-－][0-9一二三四五六七八九十百千〇零壱弐参]+)?)",
+        r"^(?:第\s*|#|Episode\s*|EP\.?\s*|満足度\s*|その)?([0-9一二三四五六七八九十百千〇零壱弐参]+(?:[\.\-－][0-9一二三四五六七八九十百千〇零壱弐参]+)?)",
         s,
         re.IGNORECASE,
     )
@@ -173,43 +205,79 @@ def extract_episode_number_score(norm_line: str) -> float:
 
 
 def normalize_magapoke_url(url: str) -> str:
-    """エピソードURL（.../title/01379/episode/446360）が渡された場合は作品ページ（.../title/01379）に寄せる"""
     m = re.match(r"^(https?://pocket\.shonenmagazine\.com/title/[^/?#]+)/episode/[^/?#]+", url)
     if m:
         return m.group(1)
     return url
 
 
-def extract_magapoke_episode_and_date(lines: list[str], work_title: str) -> tuple[str, str]:
-    """マガポケ専用：話数一覧から最新話（最大話数・直近公開日）を抽出し、「〜日前」などを除外"""
+def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -> tuple[str, str]:
+    """マガポケ専用：「無料」バッジが付いているエピソード行の最新話を優先抽出"""
     today_dt = datetime.now(JST).date()
     norm_title = normalize_digits(work_title or "").strip()
 
-    vol_pattern = re.compile(r"第?\s*[0-9一二三四五六七八九十百千]+\s*巻")
-    promo_pattern = re.compile(r"(発売中|予約|単行本宣伝|宣伝マンガ|キャンペーン|予告|PV|コミックス)")
     ep_pattern = re.compile(
-        r"^(?:第\s*|#|Episode\s*|EP\.?\s*|その)?([0-9一二三四五六七八九十百千]+(?:[\.\-－][0-9一二三四五六七八九十百千]+)?)\s*(?:話|幕|章|回)?(?:\s+|$|[^\d])",
+        r"^[【\[]?\s*(?:第\s*|#|Episode\s*|EP\.?\s*|満足度\s*|その)?([0-9一二三四五六七八九十百千]+(?:[\.\-－][0-9一二三四五六七八九十百千]+)?)\s*(?:話|幕|章|回)?\s*[】\]]?(?:\s+|$|[^\d])",
         re.IGNORECASE,
     )
+    promo_pattern = re.compile(r"(発売中|予約|単行本宣伝|宣伝マンガ|キャンペーン|予告|PV|コミックス|オマケ)")
 
-    candidates = []
+    # 1. DOM上で「無料」表示を含む行・コンテナから最新話を探す
+    free_candidates = []
+    try:
+        row_texts = page.evaluate("""() => {
+            const results = [];
+            const candidates = document.querySelectorAll('a, li, article, [class*="episode"], [class*="chapter"], tr');
+            for (const el of candidates) {
+                const txt = (el.innerText || '').trim();
+                if (!txt || txt.length > 260) continue;
+                if (/(?:^|\n|\s)無料(?:\n|\s|$)/.test(txt) && !/話分無料/.test(txt)) {
+                    results.push(txt);
+                }
+            }
+            return results;
+        }""")
+    except Exception:
+        row_texts = []
+
+    for block in row_texts:
+        block_lines = [normalize_digits(re.sub(r"\s+", " ", l)).strip() for l in block.splitlines() if l.strip()]
+        found_date = ""
+        ep_text = ""
+        for bl in block_lines:
+            d = parse_valid_date_line(bl, today_dt)
+            if d and not found_date:
+                found_date = d
+        for bl in block_lines:
+            if is_noise_line(bl, today_dt) or promo_pattern.search(bl):
+                continue
+            if norm_title and bl == norm_title:
+                continue
+            if ep_pattern.match(bl):
+                ep_text = bl
+                break
+        if ep_text:
+            ep_num = extract_episode_number_score(ep_text)
+            free_candidates.append((found_date, ep_num, ep_text))
+
+    if free_candidates:
+        free_candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        best_date, _, best_ep = free_candidates[0]
+        return strip_trailing_work_title(best_ep, work_title), best_date
+
+    # 2. フォールバック：テキスト行から話数候補を抽出
+    fallback_candidates = []
     for idx, raw_line in enumerate(lines):
         norm_line = normalize_digits(raw_line).strip()
-        if is_noise_line(norm_line, today_dt):
+        if is_noise_line(norm_line, today_dt) or promo_pattern.search(norm_line):
             continue
-        if vol_pattern.search(norm_line) and "話" not in norm_line:
+        if norm_title and norm_line == norm_title:
             continue
-        if promo_pattern.search(norm_line):
-            continue
-
-        m = ep_pattern.match(norm_line)
-        if not m:
+        if not ep_pattern.match(norm_line):
             continue
 
         ep_num = extract_episode_number_score(norm_line)
         if ep_num <= 0:
-            continue
-        if ep_num == 1.0 and norm_title and norm_title in norm_line:
             continue
 
         found_date = ""
@@ -221,25 +289,25 @@ def extract_magapoke_episode_and_date(lines: list[str], work_title: str) -> tupl
                     found_date = d_str
                     break
 
-        candidates.append((ep_num, 1 if found_date else 0, found_date, -idx, raw_line))
+        fallback_candidates.append((found_date, ep_num, -idx, raw_line))
 
-    if candidates:
-        candidates.sort(key=lambda x: (x[0], x[1], x[2], x[3]), reverse=True)
-        _, _, best_date, _, best_ep = candidates[0]
-        return best_ep, best_date
+    if fallback_candidates:
+        fallback_candidates.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
+        best_date, _, _, best_ep = fallback_candidates[0]
+        return strip_trailing_work_title(best_ep, work_title), best_date
 
     return "", ""
 
 
 def extract_kadocomi_episode_and_date(lines: list[str], work_title: str) -> tuple[str, str]:
-    """カドコミ専用：算用数字・漢数字の話数表記と公開日を抽出し、特典・期限・タイトル混入を除外"""
+    """カドコミ専用：特典・期限・タイトル混入を除き、最新エピソードと公開日を抽出"""
     today_dt = datetime.now(JST).date()
     norm_title = normalize_digits(work_title or "").strip()
 
     vol_pattern = re.compile(r"第?\s*[0-9一二三四五六七八九十百千]+\s*巻")
     promo_pattern = re.compile(r"(発売中|予約|特典情報|単行本宣伝|宣伝マンガ|キャンペーン|予告|PV|コミックス情報|公開終了)")
     ep_pattern = re.compile(
-        r"^[【\[]?\s*(?:第\s*|#|Episode\s*|EP\.?\s*|その)?([0-9一二三四五六七八九十百千]+(?:[\.\-－][0-9一二三四五六七八九十百千]+)?)\s*(?:話|幕|章|回)?\s*[】\]]?(?:\s+|$|[^\d])",
+        r"^[【\[]?\s*(?:第\s*|#|Episode\s*|EP\.?\s*|満足度\s*|その)?([0-9一二三四五六七八九十百千]+(?:[\.\-－][0-9一二三四五六七八九十百千]+)?)\s*(?:話|幕|章|回)?\s*[】\]]?(?:\s+|$|[^\d])",
         re.IGNORECASE,
     )
 
@@ -254,8 +322,6 @@ def extract_kadocomi_episode_and_date(lines: list[str], work_title: str) -> tupl
             continue
         if promo_pattern.search(norm_line):
             continue
-
-        # 作品タイトルそのもの（例: 「異世界迷宮でハーレムを」）はエピソード候補から除外
         if norm_title and norm_line == norm_title:
             continue
 
@@ -278,10 +344,12 @@ def extract_kadocomi_episode_and_date(lines: list[str], work_title: str) -> tupl
                     found_date = d_str
                     break
 
+        cleaned_ep = strip_trailing_work_title(raw_line, work_title)
+
         if found_date:
-            dated_candidates.append((found_date, ep_num, -idx, raw_line))
+            dated_candidates.append((found_date, ep_num, -idx, cleaned_ep))
         else:
-            undated_candidates.append((ep_num, -idx, raw_line))
+            undated_candidates.append((ep_num, -idx, cleaned_ep))
 
     if dated_candidates:
         dated_candidates.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
@@ -433,7 +501,7 @@ def extract_metadata(page, url: str, site: str, fallback_title: str):
     page.goto(target_url, wait_until="domcontentloaded", timeout=45000)
     page.wait_for_timeout(3000)
 
-    heading_title = extract_heading_title(page)
+    heading_title = extract_heading_title(page, site, target_url)
     og_title = page.locator('meta[property="og:title"]').get_attribute("content") or ""
     page_title = page.title() or ""
 
@@ -452,7 +520,7 @@ def extract_metadata(page, url: str, site: str, fallback_title: str):
     if is_yanmaga_site(site, target_url):
         latest_episode, published_date = extract_yanmaga_episode_and_date(lines, title)
     elif is_magapoke_site(site, target_url):
-        latest_episode, published_date = extract_magapoke_episode_and_date(lines, title)
+        latest_episode, published_date = extract_magapoke_episode_and_date(page, lines, title)
     elif is_kadocomi_site(site, target_url):
         latest_episode, published_date = extract_kadocomi_episode_and_date(lines, title)
     else:
