@@ -20,16 +20,16 @@
   { "id": "ya-01", "category": "manga", "site": "ヤングアニマル", "title": "作品 f86488b27e3f9", "url": "https://younganimal.com/series/f86488b27e3f9" },
   { "id": "kc-01", "category": "manga", "site": "キミコミ", "title": "作品 2c0a070020869", "url": "https://kimicomi.com/series/2c0a070020869" },
 
-  { "id": "kw-01", "category": "manga", "site": "カドコミ", "title": "作品 KC_001014_S", "url": "https://comic-walker.com/detail/KC_001014_S" },
-  { "id": "kw-02", "category": "manga", "site": "カドコミ", "title": "作品 KC_005154_S", "url": "https://comic-walker.com/detail/KC_005154_S" },
-  { "id": "kw-03", "category": "manga", "site": "カドコミ", "title": "作品 KC_000010_S", "url": "https://comic-walker.com/detail/KC_000010_S" },
-  { "id": "kw-04", "category": "manga", "site": "カドコミ", "title": "作品 KC_005276_S", "url": "https://comic-walker.com/detail/KC_005276_S" },
-  { "id": "kw-05", "category": "manga", "site": "カドコミ", "title": "作品 KC_005133_S", "url": "https://comic-walker.com/detail/KC_005133_S" },
-  { "id": "kw-06", "category": "manga", "site": "カドコミ", "title": "作品 KC_019048_S", "url": "https://comic-walker.com/detail/KC_019048_S" },
-  { "id": "kw-07", "category": "manga", "site": "カドコミ", "title": "作品 KC_006855_S", "url": "https://comic-walker.com/detail/KC_006855_S" },
-  { "id": "kw-08", "category": "manga", "site": "カドコミ", "title": "作品 KC_006067_S", "url": "https://comic-walker.com/detail/KC_006067_S" },
-  { "id": "kw-09", "category": "manga", "site": "カドコミ", "title": "作品 KC_005168_S", "url": "https://comic-walker.com/detail/KC_005168_S" },
-  { "id": "kw-10", "category": "manga", "site": "カドコミ", "title": "作品 KC_008600_S", "url": "https://comic-walker.com/detail/KC_008600_S" },
-  { "id": "kw-11", "category": "manga", "site": "カドコミ", "title": "作品 KC_001278_S", "url": "https://comic-walker.com/detail/KC_001278_S" },
-  { "id": "kw-12", "category": "manga", "site": "カドコミ", "title": "作品 KC_005544_S", "url": "https://comic-walker.com/detail/KC_005544_S" }
+  { "id": "kw-01", "category": "manga", "site": "カドコミ", "title": "作品 KC_001014_S", "url": "https://comic-walker.com/detail/KC_001014_S?episodeType=latest" },
+  { "id": "kw-02", "category": "manga", "site": "カドコミ", "title": "作品 KC_005154_S", "url": "https://comic-walker.com/detail/KC_005154_S?episodeType=latest" },
+  { "id": "kw-03", "category": "manga", "site": "カドコミ", "title": "作品 KC_000010_S", "url": "https://comic-walker.com/detail/KC_000010_S?episodeType=latest" },
+  { "id": "kw-04", "category": "manga", "site": "カドコミ", "title": "作品 KC_005276_S", "url": "https://comic-walker.com/detail/KC_005276_S?episodeType=latest" },
+  { "id": "kw-05", "category": "manga", "site": "カドコミ", "title": "作品 KC_005133_S", "url": "https://comic-walker.com/detail/KC_005133_S?episodeType=latest" },
+  { "id": "kw-06", "category": "manga", "site": "カドコミ", "title": "作品 KC_019048_S", "url": "https://comic-walker.com/detail/KC_019048_S?episodeType=latest" },
+  { "id": "kw-07", "category": "manga", "site": "カドコミ", "title": "作品 KC_006855_S", "url": "https://comic-walker.com/detail/KC_006855_S?episodeType=latest" },
+  { "id": "kw-08", "category": "manga", "site": "カドコミ", "title": "作品 KC_006067_S", "url": "https://comic-walker.com/detail/KC_006067_S?episodeType=latest" },
+  { "id": "kw-09", "category": "manga", "site": "カドコミ", "title": "作品 KC_005168_S", "url": "https://comic-walker.com/detail/KC_005168_S?episodeType=latest" },
+  { "id": "kw-10", "category": "manga", "site": "カドコミ", "title": "作品 KC_008600_S", "url": "https://comic-walker.com/detail/KC_008600_S?episodeType=latest" },
+  { "id": "kw-11", "category": "manga", "site": "カドコミ", "title": "作品 KC_001278_S", "url": "https://comic-walker.com/detail/KC_001278_S?episodeType=latest" },
+  { "id": "kw-12", "category": "manga", "site": "カドコミ", "title": "作品 KC_005544_S", "url": "https://comic-walker.com/detail/KC_005544_S?episodeType=latest" }
 ]
