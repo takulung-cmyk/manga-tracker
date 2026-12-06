@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>更新チェック管理</title>
+  <title>ふらんず更新チェッカー</title>
+  <link rel="icon" type="image/png" href="./favicon.png" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
@@ -49,6 +50,18 @@
       align-items: center;
       gap: 12px;
       margin-bottom: 10px;
+    }
+    .brand-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .site-logo {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      object-fit: cover;
+      display: block;
     }
     h1 { font-size: 1.25rem; margin: 0; }
     .controls {
@@ -285,7 +298,10 @@
   <div class="container">
     <div class="sticky-top">
       <header>
-        <h1>📚 更新チェック一覧</h1>
+        <div class="brand-title">
+          <img src="./favicon.png" alt="" class="site-logo" />
+          <h1>ふらんず更新チェッカー</h1>
+        </div>
         <div class="controls">
           <input type="text" id="searchInput" class="search-box" placeholder="作品名・サイト検索..." />
           <label class="filter-label">
