@@ -17,6 +17,7 @@
       --new-bg: #ef4444;
       --read-btn: #334155;
       --unread-btn: #0284c7;
+      --edit-btn: #475569;
       --danger-btn: #991b1b;
     }
     * { box-sizing: border-box; }
@@ -28,7 +29,7 @@
       padding: 16px;
       line-height: 1.4;
     }
-    .container { max-width: 1200px; margin: 0 auto; }
+    .container { max-width: 1240px; margin: 0 auto; }
     header {
       display: flex;
       flex-wrap: wrap;
@@ -93,9 +94,20 @@
       margin-bottom: 12px;
     }
     .panel[hidden] { display: none; }
+    .panel-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+      color: var(--accent);
+    }
     .form-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 8px;
+      align-items: center;
+    }
+    .form-actions {
+      display: flex;
       gap: 8px;
       align-items: center;
     }
@@ -117,6 +129,12 @@
       width: 100%;
     }
     .search-box { width: auto; min-width: 180px; }
+    .row-check {
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+      accent-color: var(--accent);
+    }
     .table-wrap {
       overflow-x: auto;
       background: var(--surface);
@@ -202,10 +220,11 @@
       cursor: pointer;
       white-space: nowrap;
     }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-accent { background: var(--accent); color: #0f172a; }
     .btn-unread { background: var(--unread-btn); color: #fff; }
     .btn-read { background: var(--read-btn); color: var(--text-muted); border: 1px solid var(--border); }
+    .btn-edit { background: var(--edit-btn); color: var(--text); }
     .btn-danger { background: var(--danger-btn); color: #fecaca; }
     .action-cell { display: flex; gap: 6px; align-items: center; }
     .meta { font-size: 0.78rem; color: var(--text-muted); }
@@ -233,16 +252,19 @@
 
     <div class="toolbar">
       <div class="toolbar-group">
-        <button type="button" class="btn btn-accent" id="toggleAddBtn" onclick="toggleAddPanel()">＋ 作品・カテゴリを追加</button>
-        <button type="button" class="btn btn-read" onclick="bulkSetRead(true)">表示中を一括既読</button>
-        <button type="button" class="btn btn-unread" onclick="bulkSetRead(false)">表示中を一括未読</button>
+        <button type="button" class="btn btn-accent" onclick="toggleAddPanel()">＋ 作品・カテゴリを追加</button>
+        <button type="button" class="btn btn-read" id="bulkReadBtn" onclick="bulkSelectedRead(true)" disabled>選択を既読にする</button>
+        <button type="button" class="btn btn-unread" id="bulkUnreadBtn" onclick="bulkSelectedRead(false)" disabled>選択を未読に戻す</button>
+        <button type="button" class="btn btn-danger" id="bulkDeleteBtn" onclick="bulkSelectedDelete()" disabled>選択を削除</button>
       </div>
       <div class="toolbar-group">
+        <span class="meta" id="selectedCountText">選択 0件</span>
         <span class="meta" id="filteredCountText">表示 0件</span>
       </div>
     </div>
 
     <div class="panel" id="addPanel" hidden>
+      <div class="panel-title">新規登録</div>
       <form class="form-grid" onsubmit="handleAddItem(event)">
         <input type="text" id="newTitle" class="input-field" placeholder="作品名（必須）" required />
         <input type="url" id="newUrl" class="input-field" placeholder="URL https://...（必須）" required />
@@ -253,16 +275,35 @@
       </form>
     </div>
 
+    <div class="panel" id="editPanel" hidden>
+      <div class="panel-title">登録情報の編集</div>
+      <form class="form-grid" onsubmit="handleSaveEdit(event)">
+        <input type="hidden" id="editId" />
+        <input type="text" id="editTitle" class="input-field" placeholder="作品名（必須）" required />
+        <input type="url" id="editUrl" class="input-field" placeholder="URL https://...（必須）" required />
+        <input type="text" id="editSite" class="input-field" placeholder="サイト名" required />
+        <select id="editCategorySelect" class="select-field" onchange="syncEditCustomCategoryInput()"></select>
+        <input type="text" id="editCategoryCustom" class="input-field" placeholder="新規カテゴリ名" hidden />
+        <input type="text" id="editEpisode" class="input-field" placeholder="最新話（例：第12話）" />
+        <input type="text" id="editDate" class="input-field" placeholder="更新日（例：2026/12/06）" />
+        <div class="form-actions">
+          <button type="submit" class="btn btn-accent" id="editSaveBtn">保存する</button>
+          <button type="button" class="btn btn-read" onclick="closeEditPanel()">キャンセル</button>
+        </div>
+      </form>
+    </div>
+
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
+            <th style="width: 38px;"><input type="checkbox" id="selectAllCheckbox" class="row-check" title="表示中を全選択/解除" onchange="toggleSelectAll(this.checked)" /></th>
             <th style="width: 60px;">状態</th>
             <th style="width: 130px;">サイト</th>
             <th>タイトル（クリックで開く）</th>
             <th>最新話</th>
             <th style="width: 110px;">更新日</th>
-            <th style="width: 165px;">操作</th>
+            <th style="width: 210px;">操作</th>
           </tr>
         </thead>
         <tbody id="listBody"></tbody>
@@ -286,6 +327,7 @@
     let items = [];
     let customCategories = JSON.parse(localStorage.getItem("custom_categories") || "[]");
     let currentCategory = "all";
+    let selectedIds = new Set();
     let lastFilteredItems = [];
 
     function saveCustomCategories() {
@@ -306,6 +348,8 @@
         return;
       }
       items = data || [];
+      const existingSet = new Set(items.map(i => i.id));
+      selectedIds = new Set([...selectedIds].filter(id => existingSet.has(id)));
       render();
     }
 
@@ -330,259 +374,10 @@
       }).join("");
     }
 
-    function renderCategorySelect() {
-      const selectEl = document.getElementById("newCategorySelect");
+    function populateCategorySelect(selectId, selectedValue) {
+      const selectEl = document.getElementById(selectId);
       const cats = getAllCategories();
-      const defaultCat = currentCategory !== "all" ? currentCategory : "manga";
       const options = cats.map(cat => {
         const label = CATEGORY_LABELS[cat] || cat;
-        const selected = cat === defaultCat ? "selected" : "";
-        return `<option value="${escapeAttr(cat)}" ${selected}>${escapeHtml(label)}</option>`;
-      });
-      options.push(`<option value="__new__">＋ 新しいカテゴリを作成...</option>`);
-      selectEl.innerHTML = options.join("");
-      syncCustomCategoryInput();
-    }
-
-    function syncCustomCategoryInput() {
-      const selectEl = document.getElementById("newCategorySelect");
-      const customInput = document.getElementById("newCategoryCustom");
-      const isNew = selectEl.value === "__new__";
-      customInput.hidden = !isNew;
-      customInput.required = isNew;
-      if (isNew) customInput.focus();
-    }
-
-    function toggleAddPanel() {
-      const panel = document.getElementById("addPanel");
-      panel.hidden = !panel.hidden;
-      if (!panel.hidden) {
-        renderCategorySelect();
-        document.getElementById("newTitle").focus();
-      }
-    }
-
-    async function handleAddItem(event) {
-      event.preventDefault();
-      const btn = document.getElementById("addSubmitBtn");
-      const titleInput = document.getElementById("newTitle");
-      const urlInput = document.getElementById("newUrl");
-      const siteInput = document.getElementById("newSite");
-      const catSelect = document.getElementById("newCategorySelect");
-      const catCustom = document.getElementById("newCategoryCustom");
-
-      const title = titleInput.value.trim();
-      const url = urlInput.value.trim();
-      if (!title || !url) return;
-
-      let category = catSelect.value;
-      if (category === "__new__") {
-        category = catCustom.value.trim();
-        if (!category) return;
-        if (!customCategories.includes(category)) {
-          customCategories.push(category);
-          saveCustomCategories();
-        }
-      }
-
-      let site = siteInput.value.trim();
-      if (!site) {
-        try {
-          site = new URL(url).hostname.replace(/^www\./, "");
-        } catch {
-          site = "その他";
-        }
-      }
-
-      const today = new Date().toISOString().slice(0, 10);
-      const newRecord = {
-        id: "user-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
-        category,
-        site,
-        title,
-        thumbnail_url: "",
-        latest_episode: "",
-        updated_at: today,
-        url,
-        is_read: false,
-        last_checked_at: new Date().toISOString()
-      };
-
-      btn.disabled = true;
-      const { error } = await db.from("manga_items").insert(newRecord);
-      btn.disabled = false;
-
-      if (error) {
-        alert("追加に失敗しました: " + error.message);
-        return;
-      }
-
-      items.unshift(newRecord);
-      titleInput.value = "";
-      urlInput.value = "";
-      siteInput.value = "";
-      catCustom.value = "";
-      render();
-    }
-
-    function selectCategory(cat) {
-      currentCategory = cat;
-      render();
-    }
-
-    async function updateReadState(id, newReadState) {
-      const target = items.find(i => i.id === id);
-      if (!target) return;
-      const prevState = target.is_read;
-      target.is_read = newReadState;
-      render();
-
-      const { error } = await db
-        .from("manga_items")
-        .update({ is_read: newReadState })
-        .eq("id", id);
-
-      if (error) {
-        target.is_read = prevState;
-        render();
-        alert("同期に失敗しました: " + error.message);
-      }
-    }
-
-    async function bulkSetRead(newReadState) {
-      const targets = lastFilteredItems.filter(i => Boolean(i.is_read) !== newReadState);
-      if (targets.length === 0) {
-        alert(newReadState ? "表示中に未読はありません。" : "表示中に既読はありません。");
-        return;
-      }
-
-      const label = newReadState ? "既読" : "未読";
-      if (!confirm(`表示中の ${targets.length} 件をすべて「${label}」にしますか？`)) return;
-
-      const ids = targets.map(i => i.id);
-      targets.forEach(t => { t.is_read = newReadState; });
-      render();
-
-      const { error } = await db
-        .from("manga_items")
-        .update({ is_read: newReadState })
-        .in("id", ids);
-
-      if (error) {
-        alert("一括更新に失敗しました: " + error.message);
-        loadItems();
-      }
-    }
-
-    async function deleteItem(id) {
-      const target = items.find(i => i.id === id);
-      if (!target) return;
-      if (!confirm(`「${target.title}」を一覧から削除しますか？`)) return;
-
-      const prevItems = [...items];
-      items = items.filter(i => i.id !== id);
-      render();
-
-      const { error } = await db
-        .from("manga_items")
-        .delete()
-        .eq("id", id);
-
-      if (error) {
-        items = prevItems;
-        render();
-        alert("削除に失敗しました: " + error.message);
-      }
-    }
-
-    function toggleRead(id) {
-      const target = items.find(i => i.id === id);
-      if (target) updateReadState(id, !target.is_read);
-    }
-
-    function markReadOnOpen(id) {
-      const target = items.find(i => i.id === id);
-      if (target && !target.is_read) updateReadState(id, true);
-    }
-
-    function escapeHtml(str) {
-      return String(str ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    function escapeAttr(str) {
-      return String(str ?? "").replace(/"/g, "&quot;");
-    }
-
-    function render() {
-      renderTabs();
-      if (!document.getElementById("addPanel").hidden) {
-        renderCategorySelect();
-      }
-
-      const keyword = document.getElementById("searchInput").value.toLowerCase();
-      const unreadOnly = document.getElementById("unreadOnly").checked;
-
-      const filtered = items.filter(item => {
-        if (currentCategory !== "all" && item.category !== currentCategory) return false;
-        if (unreadOnly && item.is_read) return false;
-        if (
-          keyword &&
-          !(item.title || "").toLowerCase().includes(keyword) &&
-          !(item.site || "").toLowerCase().includes(keyword)
-        ) return false;
-        return true;
-      });
-
-      filtered.sort((a, b) => {
-        if (a.is_read !== b.is_read) return a.is_read ? 1 : -1;
-        return (b.updated_at || "").localeCompare(a.updated_at || "");
-      });
-
-      lastFilteredItems = filtered;
-      document.getElementById("filteredCountText").textContent = `表示 ${filtered.length}件`;
-
-      const tbody = document.getElementById("listBody");
-      if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="meta">該当する項目がありません。</td></tr>`;
-      } else {
-        tbody.innerHTML = filtered.map(item => `
-          <tr class="${item.is_read ? "is-read" : ""}">
-            <td>${!item.is_read ? '<span class="badge-new">NEW</span>' : '<span class="meta">既読</span>'}</td>
-            <td><span class="site-tag">${escapeHtml(item.site || "-")}</span></td>
-            <td>
-              <div class="title-cell">
-                ${renderThumb(item)}
-                <a class="title-link" href="${escapeAttr(item.url)}" target="_blank" rel="noopener" onclick="markReadOnOpen('${escapeAttr(item.id)}')">
-                  ${escapeHtml(item.title)}
-                </a>
-              </div>
-            </td>
-            <td>${escapeHtml(item.latest_episode || "-")}</td>
-            <td class="meta">${escapeHtml(item.updated_at || "-")}</td>
-            <td>
-              <div class="action-cell">
-                <button type="button" class="btn ${item.is_read ? "btn-read" : "btn-unread"}" onclick="toggleRead('${escapeAttr(item.id)}')">
-                  ${item.is_read ? "未読に戻す" : "既読にする"}
-                </button>
-                <button type="button" class="btn btn-danger" onclick="deleteItem('${escapeAttr(item.id)}')">削除</button>
-              </div>
-            </td>
-          </tr>
-        `).join("");
-      }
-
-      const unreadTotal = items.filter(i => !i.is_read).length;
-      document.getElementById("statusText").textContent = `未読 ${unreadTotal}件 / 全 ${items.length}件`;
-    }
-
-    document.getElementById("searchInput").addEventListener("input", render);
-    document.getElementById("unreadOnly").addEventListener("change", render);
-
-    loadItems();
-  </script>
-</body>
-</html>
+        const selected = cat === selectedValue ? "selected" : "";
+        return `<option value="${escapeAttr(cat
