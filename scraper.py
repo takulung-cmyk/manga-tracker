@@ -91,68 +91,73 @@ def parse_valid_date_line(line: str, today_dt) -> str:
 
 
 def extract_yanmaga_episode_and_date(lines: list[str], work_title: str) -> tuple[str, str]:
-    """ヤンマガWeb専用：話数リストから最新話（最大話数・直近公開日）を抽出"""
+    """ヤンマガWeb専用：公開日(YYYY/MM/DD)の直後に続くエピソード行（第〇話・64-②・後日談など）を抽出"""
     today_dt = datetime.now(JST).date()
     norm_title = normalize_digits(work_title or "").strip()
 
-    # 例: 「第122話 乙女の奥へ繋げたら」「第12話 〇〇」「#45」「その10」
+    # 除外するラベル・単行本・宣伝文言
+    noise_exact = {"無料", "初回無料", "更新", "新着順", "最初から", "もっと見る", "もっと見る∨", "チャージ完了"}
+    vol_pattern = re.compile(r"第?\s*\d+\s*巻")
+    promo_pattern = re.compile(r"(発売中|予約|単行本宣伝|宣伝マンガ|キャンペーン|予告|PV)")
+
+    # 1. 「公開日行 + 直後のタイトル行」のペアを収集（新着順リストの構造）
+    dated_episodes = []
+    for idx, raw_line in enumerate(lines):
+        d_str = parse_valid_date_line(raw_line, today_dt)
+        if not d_str:
+            continue
+
+        for offset in (1, 2):
+            if idx + offset >= len(lines):
+                break
+            cand = lines[idx + offset].strip()
+            norm_cand = normalize_digits(cand)
+
+            if not cand or len(cand) > 80:
+                continue
+            if norm_cand in noise_exact or parse_valid_date_line(cand, today_dt):
+                continue
+            if re.match(r"^P?\s*\d+(\s*→\s*無料)?$", norm_cand):
+                continue
+            if vol_pattern.search(norm_cand) and "話" not in norm_cand:
+                continue
+            if promo_pattern.search(norm_cand):
+                continue
+
+            dated_episodes.append((d_str, -idx, cand))
+            break
+
+    if dated_episodes:
+        # 日付が最も新しいもの（同じ日付ならページ上で上側にあるもの＝新着順先頭）を選択
+        dated_episodes.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        best_date, _, best_ep = dated_episodes[0]
+        return best_ep, best_date
+
+    # 2. フォールバック：日付が見つからない場合のみ話数パターン（第〇話 / 64-② など）で探索
     ep_pattern = re.compile(
-        r"^(?:第\s*|#|Episode\s*|その)(\d+(?:\.\d+)?)\s*(?:話|幕|章|回)?(?:\s+|$|[^\d])",
+        r"^(?:第\s*|#|Episode\s*|その)?(\d+(?:[\.\-－]\d+)?)\s*(?:話|幕|章|回)?(?:\s+|$|[^\d])",
         re.IGNORECASE,
     )
-    vol_pattern = re.compile(r"第?\s*\d+\s*巻")
-    promo_pattern = re.compile(r"(発売中|予約|配信|初回無料|キャンペーン|宣伝|予告|PV)")
-
-    dated_candidates = []
-    undated_candidates = []
-
+    fallback_candidates = []
     for idx, raw_line in enumerate(lines):
         if len(raw_line) > 80:
             continue
-
         norm_line = normalize_digits(raw_line).strip()
         if vol_pattern.search(norm_line) and "話" not in norm_line:
             continue
-        if promo_pattern.search(norm_line) and not re.search(r"第\s*\d+\s*話", norm_line):
+        if promo_pattern.search(norm_line):
             continue
-
         m = ep_pattern.match(norm_line)
         if not m:
             continue
-
-        ep_num = float(m.group(1))
-        is_first_ep_title_banner = (
-            ep_num == 1.0
-            and norm_title
-            and norm_title in norm_line
-        )
-        if is_first_ep_title_banner:
+        ep_num = float(m.group(1).split("-")[0].split("－")[0])
+        if ep_num == 1.0 and norm_title and norm_title in norm_line:
             continue
+        fallback_candidates.append((ep_num, -idx, raw_line))
 
-        found_date = ""
-        for back in (1, 2):
-            if idx - back >= 0:
-                d_str = parse_valid_date_line(lines[idx - back], today_dt)
-                if d_str:
-                    found_date = d_str
-                    break
-
-        entry = (ep_num, -idx, raw_line, found_date)
-        if found_date:
-            dated_candidates.append(entry)
-        else:
-            undated_candidates.append(entry)
-
-    # 日付付きのエピソード行がある場合はそれを最優先（日付が同じなら話数が大きい順、同話数なら上側＝新着順）
-    if dated_candidates:
-        dated_candidates.sort(key=lambda x: (x[3], x[0], x[1]), reverse=True)
-        _, _, best_ep, best_date = dated_candidates[0]
-        return best_ep, best_date
-
-    if undated_candidates:
-        undated_candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
-        _, _, best_ep, _ = undated_candidates[0]
-        return best_ep, ""
+    if fallback_candidates:
+        fallback_candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        return fallback_candidates[0][2], ""
 
     return "", ""
 
