@@ -928,3 +928,308 @@
 
       let category = catSelect.value;
       if (category === "__new__") {
+        category = catCustom.value.trim();
+        if (!category) return;
+        if (!customCategories.includes(category)) {
+          customCategories.push(category);
+          saveCustomCategories();
+        }
+      }
+
+      let site = siteInput.value.trim();
+      if (!site) {
+        try {
+          site = new URL(url).hostname.replace(/^www\./, "");
+        } catch {
+          site = "その他";
+        }
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      const newRecord = {
+        id: "user-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+        category,
+        site,
+        title,
+        thumbnail_url: "",
+        latest_episode: "",
+        updated_at: today,
+        url,
+        is_read: false,
+        last_checked_at: new Date().toISOString()
+      };
+
+      btn.disabled = true;
+      const { error } = await db.from("manga_items").insert(newRecord);
+      btn.disabled = false;
+
+      if (error) {
+        alert("追加に失敗しました: " + error.message);
+        return;
+      }
+
+      items.unshift(newRecord);
+      titleInput.value = "";
+      urlInput.value = "";
+      siteInput.value = "";
+      catCustom.value = "";
+      render();
+    }
+
+    function selectCategory(cat) {
+      currentCategory = cat;
+      currentSite = "all";
+      render();
+    }
+
+    function selectSite(site) {
+      currentSite = site;
+      render();
+    }
+
+    function toggleRowSelect(id, checked) {
+      if (checked) {
+        selectedIds.add(id);
+      } else {
+        selectedIds.delete(id);
+      }
+      updateSelectionUI();
+    }
+
+    function toggleSelectAll(checked) {
+      if (checked) {
+        lastFilteredItems.forEach(item => selectedIds.add(item.id));
+      } else {
+        lastFilteredItems.forEach(item => selectedIds.delete(item.id));
+      }
+      render();
+    }
+
+    function updateSelectionUI() {
+      const count = selectedIds.size;
+      document.getElementById("selectedCountText").textContent = `選択 ${count}件`;
+      document.getElementById("bulkReadBtn").disabled = count === 0;
+      document.getElementById("bulkUnreadBtn").disabled = count === 0;
+      document.getElementById("bulkDeleteBtn").disabled = count === 0;
+
+      const selectAllEl = document.getElementById("selectAllCheckbox");
+      if (lastFilteredItems.length === 0) {
+        selectAllEl.checked = false;
+        selectAllEl.indeterminate = false;
+      } else {
+        const selectedVisibleCount = lastFilteredItems.filter(i => selectedIds.has(i.id)).length;
+        selectAllEl.checked = selectedVisibleCount === lastFilteredItems.length;
+        selectAllEl.indeterminate = selectedVisibleCount > 0 && selectedVisibleCount < lastFilteredItems.length;
+      }
+    }
+
+    async function updateReadState(id, newReadState) {
+      const target = items.find(i => i.id === id);
+      if (!target) return;
+      const prevState = target.is_read;
+      target.is_read = newReadState;
+      render();
+
+      const { error } = await db
+        .from("manga_items")
+        .update({ is_read: newReadState })
+        .eq("id", id);
+
+      if (error) {
+        target.is_read = prevState;
+        render();
+        alert("同期に失敗しました: " + error.message);
+      }
+    }
+
+    async function bulkSelectedRead(newReadState) {
+      const ids = [...selectedIds];
+      if (ids.length === 0) return;
+
+      const targets = items.filter(i => ids.includes(i.id) && Boolean(i.is_read) !== newReadState);
+      if (targets.length === 0) {
+        alert(newReadState ? "選択中の項目はすでに既読です。" : "選択中の項目はすでに未読です。");
+        return;
+      }
+
+      const prevStates = new Map(targets.map(t => [t.id, t.is_read]));
+      targets.forEach(t => { t.is_read = newReadState; });
+      render();
+
+      const { error } = await db
+        .from("manga_items")
+        .update({ is_read: newReadState })
+        .in("id", targets.map(t => t.id));
+
+      if (error) {
+        targets.forEach(t => { t.is_read = prevStates.get(t.id); });
+        render();
+        alert("一括更新に失敗しました: " + error.message);
+      }
+    }
+
+    async function bulkSelectedDelete() {
+      const ids = [...selectedIds];
+      if (ids.length === 0) return;
+      if (!confirm(`選択した ${ids.length} 件を一覧から削除しますか？`)) return;
+
+      const prevItems = [...items];
+      items = items.filter(i => !selectedIds.has(i.id));
+      selectedIds.clear();
+      if (document.getElementById("editId").value && !items.some(i => i.id === document.getElementById("editId").value)) {
+        closeEditPanel();
+      }
+      render();
+
+      const { error } = await db
+        .from("manga_items")
+        .delete()
+        .in("id", ids);
+
+      if (error) {
+        items = prevItems;
+        ids.forEach(id => selectedIds.add(id));
+        render();
+        alert("一括削除に失敗しました: " + error.message);
+      }
+    }
+
+    async function deleteItem(id) {
+      const target = items.find(i => i.id === id);
+      if (!target) return;
+      if (!confirm(`「${target.title}」を一覧から削除しますか？`)) return;
+
+      const prevItems = [...items];
+      items = items.filter(i => i.id !== id);
+      selectedIds.delete(id);
+      if (document.getElementById("editId").value === id) {
+        closeEditPanel();
+      }
+      render();
+
+      const { error } = await db
+        .from("manga_items")
+        .delete()
+        .eq("id", id);
+
+      if (error) {
+        items = prevItems;
+        render();
+        alert("削除に失敗しました: " + error.message);
+      }
+    }
+
+    function toggleRead(id) {
+      const target = items.find(i => i.id === id);
+      if (target) updateReadState(id, !target.is_read);
+    }
+
+    function markReadOnOpen(id) {
+      const target = items.find(i => i.id === id);
+      if (target && !target.is_read) updateReadState(id, true);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function escapeAttr(str) {
+      return String(str ?? "").replace(/'/g, "&#39;").replace(/"/g, "&quot;");
+    }
+
+    function render() {
+      renderTabs();
+      renderSiteTabs();
+      syncFilterDrawerUI();
+      if (!document.getElementById("addPanel").hidden) {
+        renderCategorySelect();
+      }
+
+      const keyword = document.getElementById("searchInput").value.toLowerCase();
+      const unreadOnly = document.getElementById("unreadOnly").checked;
+
+      const filtered = items.filter(item => {
+        if (currentCategory !== "all" && item.category !== currentCategory) return false;
+        if (currentSite !== "all" && item.site !== currentSite) return false;
+        if (unreadOnly && item.is_read) return false;
+        if (
+          keyword &&
+          !(item.title || "").toLowerCase().includes(keyword) &&
+          !(item.site || "").toLowerCase().includes(keyword)
+        ) return false;
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (a.is_read !== b.is_read) return a.is_read ? 1 : -1;
+        return (b.updated_at || "").localeCompare(a.updated_at || "");
+      });
+
+      lastFilteredItems = filtered;
+      document.getElementById("filteredCountText").textContent = `表示 ${filtered.length}件`;
+
+      const tbody = document.getElementById("listBody");
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="meta">該当する項目がありません。</td></tr>`;
+      } else {
+        tbody.innerHTML = filtered.map(item => {
+          const checkedAttr = selectedIds.has(item.id) ? "checked" : "";
+          const warnReason = getFetchWarning(item);
+          const warnBadge = warnReason
+            ? `<span class="badge-warn" title="${escapeAttr(warnReason)}">要確認</span>`
+            : "";
+          const stateHtml = `
+            <div class="status-badges">
+              ${!item.is_read ? '<span class="badge-new">NEW</span>' : '<span class="meta">既読</span>'}
+              ${warnBadge}
+            </div>
+          `;
+          return `
+            <tr class="${item.is_read ? "is-read" : ""}">
+              <td><input type="checkbox" class="row-check" ${checkedAttr} onchange="toggleRowSelect('${escapeAttr(item.id)}', this.checked)" /></td>
+              <td>${stateHtml}</td>
+              <td><span class="site-tag">${escapeHtml(item.site || "-")}</span></td>
+              <td>
+                <div class="title-cell">
+                  ${renderThumb(item)}
+                  <a class="title-link" href="${escapeAttr(item.url)}" target="_blank" rel="noopener" onclick="markReadOnOpen('${escapeAttr(item.id)}')">
+                    ${escapeHtml(item.title)}
+                  </a>
+                </div>
+              </td>
+              <td>${escapeHtml(item.latest_episode || "-")}</td>
+              <td class="meta">${escapeHtml(item.updated_at || "-")}</td>
+              <td>
+                <div class="action-cell">
+                  <button type="button" class="btn ${item.is_read ? "btn-unread" : "btn-read"}" onclick="toggleRead('${escapeAttr(item.id)}')">
+                    ${item.is_read ? "未読に戻す" : "既読にする"}
+                  </button>
+                  <button type="button" class="btn btn-edit" onclick="openEditPanel('${escapeAttr(item.id)}')">編集</button>
+                  <button type="button" class="btn btn-danger" onclick="deleteItem('${escapeAttr(item.id)}')">削除</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      updateSelectionUI();
+
+      const unreadTotal = items.filter(i => !i.is_read).length;
+      document.getElementById("statusText").textContent = `未読 ${unreadTotal}件 / 全 ${items.length}件`;
+
+      const latestCheckedLabel = formatJstShort(getLatestCheckedIso());
+      document.getElementById("lastCheckedText").textContent = `最終確認: ${latestCheckedLabel || "-"}`;
+    }
+
+    document.getElementById("searchInput").addEventListener("input", render);
+    document.getElementById("unreadOnly").addEventListener("change", render);
+
+    loadItems();
+  </script>
+</body>
+</html>
