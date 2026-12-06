@@ -17,8 +17,8 @@
       --accent: #38bdf8;
       --site-accent: #818cf8;
       --new-bg: #ef4444;
-      --read-btn: #334155;
-      --unread-btn: #0284c7;
+      --read-btn: #0284c7;
+      --unread-btn: #334155;
       --edit-btn: #475569;
       --danger-btn: #991b1b;
     }
@@ -280,8 +280,8 @@
     }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-accent { background: var(--accent); color: #0f172a; }
-    .btn-unread { background: var(--unread-btn); color: #fff; }
-    .btn-read { background: var(--read-btn); color: var(--text-muted); border: 1px solid var(--border); }
+    .btn-read { background: var(--read-btn); color: #fff; }
+    .btn-unread { background: var(--unread-btn); color: var(--text-muted); border: 1px solid var(--border); }
     .btn-edit { background: var(--edit-btn); color: var(--text); }
     .btn-danger { background: var(--danger-btn); color: #fecaca; }
     .action-cell { display: flex; gap: 6px; align-items: center; }
@@ -353,7 +353,7 @@
         <input type="text" id="editDate" class="input-field" placeholder="更新日（例：2026/12/06）" />
         <div class="form-actions">
           <button type="submit" class="btn btn-accent" id="editSaveBtn">保存する</button>
-          <button type="button" class="btn btn-read" onclick="closeEditPanel()">キャンセル</button>
+          <button type="button" class="btn btn-unread" onclick="closeEditPanel()">キャンセル</button>
         </div>
       </form>
     </div>
@@ -885,7 +885,7 @@
               <td class="meta">${escapeHtml(item.updated_at || "-")}</td>
               <td>
                 <div class="action-cell">
-                  <button type="button" class="btn ${item.is_read ? "btn-read" : "btn-unread"}" onclick="toggleRead('${escapeAttr(item.id)}')">
+                  <button type="button" class="btn ${item.is_read ? "btn-unread" : "btn-read"}" onclick="toggleRead('${escapeAttr(item.id)}')">
                     ${item.is_read ? "未読に戻す" : "既読にする"}
                   </button>
                   <button type="button" class="btn btn-edit" onclick="openEditPanel('${escapeAttr(item.id)}')">編集</button>
