@@ -97,7 +97,7 @@ def clean_title(raw_title: str) -> str:
     title = re.sub(r"^(?:【[^】]*】\s*)+", "", title).strip()
     for p in JUNK_PATTERNS:
         title = re.sub(p, "", title, flags=re.IGNORECASE).strip()
-    title = title.strip(" |｜-－/／")
+    title = title.strip(" |｜/／")
     if title in SITE_ONLY_TITLES or len(title) <= 1:
         return ""
     return title
@@ -105,13 +105,13 @@ def clean_title(raw_title: str) -> str:
 
 def extract_heading_title(page, site: str = "", url: str = "") -> str:
     if is_magapoke_site(site, url):
-        # マガポケでは左カラムの作品名見出しを優先（上部の【第1話】...を避ける）
         for selector in ["[class*='series-title']", "[class*='title'] h2", "[class*='title'] p", "h1", "h2"]:
             loc = page.locator(selector)
             count = loc.count()
             for idx in range(min(count, 8)):
                 txt = loc.nth(idx).inner_text().strip()
-                if re.match(r"^【?(?:第\s*)?\d+話】?", normalize_digits(txt)):
+                norm_txt = normalize_digits(txt)
+                if re.match(r"^【?(?:第\s*)?\d+話】?", norm_txt) or re.match(r"^【?満足度\s*\d+】?", norm_txt):
                     continue
                 cleaned = clean_title(txt)
                 if cleaned and 1 < len(cleaned) < 80:
@@ -169,24 +169,28 @@ def is_noise_line(norm_line: str, today_dt) -> bool:
 
 
 def strip_trailing_work_title(ep_text: str, work_title: str) -> str:
-    """エピソード文字列の末尾に結合された作品タイトルを除去"""
+    """エピソード文字列の末尾に結合された作品タイトルや不要な区切り記号を除去"""
     cleaned_ep = re.sub(r"\s+", " ", ep_text).strip()
     if not work_title:
         return cleaned_ep
 
-    wt = re.sub(r"\s+", " ", work_title).strip()
-    if len(wt) >= 2 and cleaned_ep.endswith(wt):
-        trimmed = cleaned_ep[: -len(wt)].strip(" -－/／|｜・")
-        if trimmed:
-            return trimmed
+    candidates_wt = [
+        re.sub(r"\s+", " ", work_title).strip(),
+        re.sub(r"\s+", " ", work_title).strip().rstrip("-－"),
+    ]
+    for wt in candidates_wt:
+        if len(wt) >= 2 and cleaned_ep.endswith(wt):
+            trimmed = cleaned_ep[: -len(wt)].strip(" -－/／|｜・")
+            if trimmed:
+                return trimmed
 
     norm_ep = normalize_digits(cleaned_ep)
-    norm_wt = normalize_digits(wt)
-    if len(norm_wt) >= 2 and norm_ep.endswith(norm_wt):
-        cut_len = len(norm_wt)
-        trimmed = cleaned_ep[:-cut_len].strip(" -－/／|｜・")
-        if trimmed:
-            return trimmed
+    for wt in candidates_wt:
+        norm_wt = normalize_digits(wt)
+        if len(norm_wt) >= 2 and norm_ep.endswith(norm_wt):
+            trimmed = norm_ep[: -len(norm_wt)].strip(" -－/／|｜・")
+            if trimmed:
+                return trimmed
 
     return cleaned_ep
 
@@ -211,8 +215,13 @@ def normalize_magapoke_url(url: str) -> str:
     return url
 
 
+def is_top_banner_episode_line(norm_line: str) -> bool:
+    """マガポケ画面上部の【第1話】作品名 や【満足度1】... などの見出し行を除外"""
+    return bool(re.match(r"^【?(?:第\s*1\s*話|満足度\s*1)(?:】|\s|「|$)", norm_line))
+
+
 def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -> tuple[str, str]:
-    """マガポケ専用：「無料」バッジが付いているエピソード行の最新話を優先抽出"""
+    """マガポケ専用：エピソード一覧の「無料」バッジ付き行から最新話を抽出"""
     today_dt = datetime.now(JST).date()
     norm_title = normalize_digits(work_title or "").strip()
 
@@ -222,7 +231,6 @@ def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -
     )
     promo_pattern = re.compile(r"(発売中|予約|単行本宣伝|宣伝マンガ|キャンペーン|予告|PV|コミックス|オマケ)")
 
-    # 1. DOM上で「無料」表示を含む行・コンテナから最新話を探す
     free_candidates = []
     try:
         row_texts = page.evaluate("""() => {
@@ -249,7 +257,7 @@ def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -
             if d and not found_date:
                 found_date = d
         for bl in block_lines:
-            if is_noise_line(bl, today_dt) or promo_pattern.search(bl):
+            if is_noise_line(bl, today_dt) or promo_pattern.search(bl) or is_top_banner_episode_line(bl):
                 continue
             if norm_title and bl == norm_title:
                 continue
@@ -265,11 +273,10 @@ def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -
         best_date, _, best_ep = free_candidates[0]
         return strip_trailing_work_title(best_ep, work_title), best_date
 
-    # 2. フォールバック：テキスト行から話数候補を抽出
     fallback_candidates = []
     for idx, raw_line in enumerate(lines):
         norm_line = normalize_digits(raw_line).strip()
-        if is_noise_line(norm_line, today_dt) or promo_pattern.search(norm_line):
+        if is_noise_line(norm_line, today_dt) or promo_pattern.search(norm_line) or is_top_banner_episode_line(norm_line):
             continue
         if norm_title and norm_line == norm_title:
             continue
