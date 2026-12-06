@@ -234,7 +234,6 @@ def is_top_banner_episode_line(norm_line: str) -> bool:
 
 
 def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -> tuple[str, str]:
-    """マガポケ専用：【満足度***】などのエピソード行から最新話と公開日を抽出"""
     today_dt = datetime.now(JST).date()
     norm_title = normalize_digits(work_title or "").strip()
 
@@ -285,6 +284,8 @@ def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -
         best_date, _, _, _, best_ep = candidates[0]
         return strip_trailing_work_title(best_ep, work_title), best_date
 
+    sample_lines = [l for l in lines if "満足度" in l or re.match(r"^20\d{2}/", l)][:20]
+    print(f"  [DEBUG MAGAPOKE] no candidate found. Sample lines: {sample_lines}")
     return "", ""
 
 
@@ -474,10 +475,11 @@ def extract_metadata(page, url: str, site: str, fallback_title: str):
 
     if is_magapoke_site(site, target_url):
         try:
-            page.wait_for_selector("text=/20\\d{2}\\/\\d{1,2}\\/\\d{1,2}/", timeout=8000)
-            page.wait_for_timeout(1500)
+            page.wait_for_selector("text=/202[0-9]\\/\\d{1,2}\\/\\d{1,2}/", timeout=10000)
         except Exception:
             pass
+        page.evaluate("window.scrollTo(0, document.body.scrollHeight * 0.4)")
+        page.wait_for_timeout(1500)
 
     heading_title = extract_heading_title(page, site, target_url)
     og_title = page.locator('meta[property="og:title"]').get_attribute("content") or ""
