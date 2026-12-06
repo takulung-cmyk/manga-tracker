@@ -169,7 +169,6 @@ def is_noise_line(norm_line: str, today_dt) -> bool:
 
 
 def strip_trailing_work_title(ep_text: str, work_title: str) -> str:
-    """エピソード文字列の末尾に結合された作品タイトルや不要な区切り記号を除去"""
     cleaned_ep = re.sub(r"\s+", " ", ep_text).strip()
     if not work_title:
         return cleaned_ep
@@ -216,7 +215,7 @@ def normalize_magapoke_url(url: str) -> str:
 
 
 def is_top_banner_episode_line(norm_line: str) -> bool:
-    """マガポケ画面上部の【第1話】作品名 や【満足度1】... などの見出し行を除外"""
+    """マガポケ画面上部の【第1話】... や【満足度1】... などの見出し行を除外"""
     return bool(re.match(r"^【?(?:第\s*1\s*話|満足度\s*1)(?:】|\s|「|$)", norm_line))
 
 
@@ -239,7 +238,8 @@ def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -
             for (const el of candidates) {
                 const txt = (el.innerText || '').trim();
                 if (!txt || txt.length > 260) continue;
-                if (/(?:^|\n|\s)無料(?:\n|\s|$)/.test(txt) && !/話分無料/.test(txt)) {
+                // エピソード行には日付（YYYY/MM/DD）と「無料」が含まれる
+                if (/20\d{2}\/\d{1,2}\/\d{1,2}/.test(txt) && /(?:^|\n|\s)無料(?:\n|\s|$)/.test(txt) && !/話分無料/.test(txt)) {
                     results.push(txt);
                 }
             }
@@ -264,7 +264,7 @@ def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -
             if ep_pattern.match(bl):
                 ep_text = bl
                 break
-        if ep_text:
+        if ep_text and found_date:
             ep_num = extract_episode_number_score(ep_text)
             free_candidates.append((found_date, ep_num, ep_text))
 
@@ -296,6 +296,9 @@ def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -
                     found_date = d_str
                     break
 
+        if found_date == "2017/08/06" and ep_num == 1.0:
+            continue
+
         fallback_candidates.append((found_date, ep_num, -idx, raw_line))
 
     if fallback_candidates:
@@ -307,7 +310,6 @@ def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -
 
 
 def extract_kadocomi_episode_and_date(lines: list[str], work_title: str) -> tuple[str, str]:
-    """カドコミ専用：特典・期限・タイトル混入を除き、最新エピソードと公開日を抽出"""
     today_dt = datetime.now(JST).date()
     norm_title = normalize_digits(work_title or "").strip()
 
@@ -371,7 +373,6 @@ def extract_kadocomi_episode_and_date(lines: list[str], work_title: str) -> tupl
 
 
 def extract_yanmaga_episode_and_date(lines: list[str], work_title: str) -> tuple[str, str]:
-    """ヤンマガWeb専用：公開日(YYYY/MM/DD)の直後に続くエピソード行を抽出し、同日なら話数最大を優先"""
     today_dt = datetime.now(JST).date()
     norm_title = normalize_digits(work_title or "").strip()
 
@@ -435,7 +436,6 @@ def extract_yanmaga_episode_and_date(lines: list[str], work_title: str) -> tuple
 
 
 def extract_generic_episode_and_date(lines: list[str], work_title: str) -> tuple[str, str]:
-    """他サイト向け汎用抽出"""
     today_dt = datetime.now(JST).date()
     norm_title = normalize_digits(work_title or "").strip()
 
