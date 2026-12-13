@@ -8,18 +8,13 @@
   { "id": "ym-07", "category": "manga", "site": "ヤンマガWeb", "title": "伍と碁", "url": "https://yanmaga.jp/comics/%E4%BC%8D%E3%81%A8%E7%A2%81" },
   { "id": "ym-08", "category": "manga", "site": "ヤンマガWeb", "title": "双星のアポクリファ", "url": "https://yanmaga.jp/comics/%E5%8F%8C%E6%98%9F%E3%81%AE%E3%82%A2%E3%83%9D%E3%82%AF%E3%83%AA%E3%83%95%E3%82%A1" },
   { "id": "ym-09", "category": "manga", "site": "ヤンマガWeb", "title": "パラレルパラダイス", "url": "https://yanmaga.jp/comics/%E3%83%91%E3%83%A9%E3%83%AC%E3%83%AB%E3%83%91%E3%83%A9%E3%83%80%E3%82%A4%E3%82%B9" },
-  { "id": "ym-10", "category": "manga", "site": "ヤンマガWeb", "title": "クラフトスキルで異世界の無人島を大改造！", "url": "https://yanmaga.jp/comics/%E3%82%AF%E3%83%A9%E3%83%95%E3%83%88%E3%82%B9%E3%82%AD%E3%83%AB%E3%81%A7%E7%95%B0%E4%B8%96%E7%95%8C%E3%81%AE%E7%84%A1%E4%BA%BA%E5%B3%B6%E3%82%92%E5%A4%A7%E6%94%B9%E9%80%A0%EF%BC%81_%E3%81%A8%E3%81%8B%E6%80%9D%E3%81%A3%E3%81%9F%E3%82%89%E5%85%88%E4%BD%8F%E6%B0%91%E3%81%8C%E3%81%84%E3%81%A6%E3%80%81%E4%BF%BA%E3%81%AE%E5%AD%90%E7%A8%AE%E3%82%92%E7%8B%99%E3%81%A3%E3%81%A6%E3%81%84%E3%82%8B%E3%82%88%E3%81%86%E3%81%A7%E3%81%99" },
+  { "id": "ym-10", "category": "manga", "site": "ヤンマガWeb", "title": "クラフトスキルで異世界の無人島を大改造！", "url": "https://yanmaga.jp/comics/%E3%82%AF%E3%83%A9%E3%83%95%E3%83%88%E3%82%B9%E3%82%AD%E3%83%AB%E3%81%A7%E7%95%B0%E4%B8%96%E7%95%8C%E3%81%AE%E7%84%A1%E4%BA%BA%E5%B3%B6%E3%82%92%E5%A4%A7%E6%94%B9%E9%80%A0%EF%BC%81_%E3%81%A8%E3%81%8B%E6%80%9D%E3%81%A3%E3%81%9F%E3%82%89%E5%85%88%E4%BD%8F%E6%B0%8F%E3%81%8C%E3%81%84%E3%81%A6%E3%80%81%E4%BF%BA%E3%81%AE%E5%AD%90%E7%A8%AE%E3%82%92%E7%8B%99%E3%81%A3%E3%81%A6%E3%81%84%E3%82%8B%E3%82%88%E3%81%86%E3%81%A7%E3%81%99" },
 
   { "id": "mp-01", "category": "manga", "site": "マガポケ", "title": "作品 00289", "url": "https://pocket.shonenmagazine.com/title/00289" },
   { "id": "mp-02", "category": "manga", "site": "マガポケ", "title": "作品 02790", "url": "https://pocket.shonenmagazine.com/title/02790" },
   { "id": "mp-03", "category": "manga", "site": "マガポケ", "title": "作品 03071", "url": "https://pocket.shonenmagazine.com/title/03071" },
   { "id": "mp-04", "category": "manga", "site": "マガポケ", "title": "作品 01379", "url": "https://pocket.shonenmagazine.com/title/01379" },
   { "id": "mp-05", "category": "manga", "site": "マガポケ", "title": "ギルティサークル", "url": "https://pocket.shonenmagazine.com/title/01367" },
-
-  { "id": "yc-01", "category": "manga", "site": "ヤングチャンピオン", "site_group": "other", "title": "異世界NTR", "url": "https://youngchampion.jp/series/4d29be95055a4/new" },
-  { "id": "cc-01", "category": "manga", "site": "チャンピオンクロス", "site_group": "other", "title": "寝取り魔法使いの冒険", "url": "https://championcross.jp/series/8180ecb2f5140/new" },
-  { "id": "ya-01", "category": "manga", "site": "ヤングアニマル", "site_group": "other", "title": "作品 f86488b27e3f9", "url": "https://younganimal.com/series/f86488b27e3f9" },
-  { "id": "kc-01", "category": "manga", "site": "キミコミ", "site_group": "other", "title": "追放されすぎた武僧の成り上がり生活", "url": "https://kimicomi.com/series/2c0a070020869/new" },
 
   { "id": "kw-01", "category": "manga", "site": "カドコミ", "title": "作品 KC_001014_S", "url": "https://comic-walker.com/detail/KC_001014_S?episodeType=latest" },
   { "id": "kw-02", "category": "manga", "site": "カドコミ", "title": "作品 KC_005154_S", "url": "https://comic-walker.com/detail/KC_005154_S?episodeType=latest" },
