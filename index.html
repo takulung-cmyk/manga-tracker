@@ -196,6 +196,16 @@
       gap: 8px;
       align-items: center;
     }
+    .form-check-label {
+      font-size: 0.82rem;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+      padding: 4px 2px;
+    }
     .form-actions {
       display: flex;
       gap: 8px;
@@ -582,6 +592,9 @@
         <input type="text" id="newSite" class="input-field" placeholder="サイト名（例：ヤンマガWeb）" />
         <select id="newCategorySelect" class="select-field" onchange="syncCustomCategoryInput()"></select>
         <input type="text" id="newCategoryCustom" class="input-field" placeholder="新規カテゴリ名（英字・日本語OK）" hidden />
+        <label class="form-check-label">
+          <input type="checkbox" id="newSiteOther" /> サイト別で「その他」にまとめる
+        </label>
         <button type="submit" class="btn btn-accent" id="addSubmitBtn">追加する</button>
       </form>
     </div>
@@ -597,6 +610,9 @@
         <input type="text" id="editCategoryCustom" class="input-field" placeholder="新規カテゴリ名" hidden />
         <input type="text" id="editEpisode" class="input-field" placeholder="最新話（例：第12話）" />
         <input type="text" id="editDate" class="input-field" placeholder="更新日（例：2026/12/06）" />
+        <label class="form-check-label">
+          <input type="checkbox" id="editSiteOther" /> サイト別で「その他」にまとめる
+        </label>
         <div class="form-actions">
           <button type="submit" class="btn btn-accent" id="editSaveBtn">保存する</button>
           <button type="button" class="btn btn-unread" onclick="closeEditPanel()">キャンセル</button>
@@ -625,6 +641,8 @@
   <script>
     const SUPABASE_URL = "https://anwyojxtnlreudojtmcu.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_UXmTTFnJNGQGTMIbqzBFXA_Eo6F4zca";
+    const SITE_OTHER_KEY = "__site_other__";
+    const OTHER_OVERRIDES_STORAGE_KEY = "site_other_overrides_v1";
 
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -637,6 +655,8 @@
 
     let items = [];
     let customCategories = JSON.parse(localStorage.getItem("custom_categories") || "[]");
+    let otherOverrides = JSON.parse(localStorage.getItem(OTHER_OVERRIDES_STORAGE_KEY) || "{}");
+    let sourceOtherIds = new Set();
     let currentCategory = "all";
     let currentSite = "all";
     let selectedIds = new Set();
@@ -666,6 +686,45 @@
 
     function saveCustomCategories() {
       localStorage.setItem("custom_categories", JSON.stringify(customCategories));
+    }
+
+    function saveOtherOverrides() {
+      localStorage.setItem(OTHER_OVERRIDES_STORAGE_KEY, JSON.stringify(otherOverrides));
+    }
+
+    function isItemSiteOther(item) {
+      if (!item || !item.id) return false;
+      if (Object.prototype.hasOwnProperty.call(otherOverrides, item.id)) {
+        return Boolean(otherOverrides[item.id]);
+      }
+      return sourceOtherIds.has(item.id);
+    }
+
+    function setItemSiteOther(itemId, isOther) {
+      if (!itemId) return;
+      if (sourceOtherIds.has(itemId) === Boolean(isOther)) {
+        delete otherOverrides[itemId];
+      } else {
+        otherOverrides[itemId] = Boolean(isOther);
+      }
+      saveOtherOverrides();
+    }
+
+    async function loadSourceOtherConfig() {
+      try {
+        const res = await fetch("./sources.json", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          sourceOtherIds = new Set(
+            data
+              .filter(entry => entry && entry.id && entry.site_group === "other")
+              .map(entry => entry.id)
+          );
+        }
+      } catch {
+        // sources.json 取得失敗時も画面側の設定のみで動作させる
+      }
     }
 
     function getAllCategories() {
@@ -720,6 +779,7 @@
 
     async function loadItems() {
       document.getElementById("statusText").textContent = "読込中...";
+      await loadSourceOtherConfig();
       const { data, error } = await db.from("manga_items").select("*");
       if (error) {
         document.getElementById("statusText").textContent = "読込エラー: " + error.message;
@@ -757,8 +817,14 @@
         ? items
         : items.filter(i => i.category === currentCategory);
 
-      const sites = [...new Set(categoryItems.map(i => i.site).filter(Boolean))];
-      if (currentSite !== "all" && !sites.includes(currentSite)) {
+      const normalItems = categoryItems.filter(i => !isItemSiteOther(i));
+      const otherItems = categoryItems.filter(i => isItemSiteOther(i));
+      const sites = [...new Set(normalItems.map(i => i.site).filter(Boolean))];
+      const hasOtherTab = otherItems.length > 0;
+
+      if (currentSite === SITE_OTHER_KEY && !hasOtherTab) {
+        currentSite = "all";
+      } else if (currentSite !== "all" && currentSite !== SITE_OTHER_KEY && !sites.includes(currentSite)) {
         currentSite = "all";
       }
 
@@ -773,7 +839,7 @@
       ];
 
       sites.forEach(site => {
-        const siteItems = categoryItems.filter(i => i.site === site);
+        const siteItems = normalItems.filter(i => i.site === site);
         const unreadCount = siteItems.filter(i => !i.is_read).length;
         htmlParts.push(`
           <button type="button" class="site-tab ${currentSite === site ? "active" : ""}" onclick="selectSite('${escapeAttr(site)}')">
@@ -781,6 +847,15 @@
           </button>
         `);
       });
+
+      if (hasOtherTab) {
+        const otherUnread = otherItems.filter(i => !i.is_read).length;
+        htmlParts.push(`
+          <button type="button" class="site-tab ${currentSite === SITE_OTHER_KEY ? "active" : ""}" onclick="selectSite('${SITE_OTHER_KEY}')">
+            その他 (${otherUnread}/${otherItems.length})
+          </button>
+        `);
+      }
 
       siteTabsEl.innerHTML = htmlParts.join("");
     }
@@ -828,8 +903,15 @@
       if (!nextHidden) {
         document.getElementById("editPanel").hidden = true;
         renderCategorySelect();
-        if (currentSite !== "all") {
-          document.getElementById("newSite").value = currentSite;
+        const siteInput = document.getElementById("newSite");
+        const otherCheckbox = document.getElementById("newSiteOther");
+        if (currentSite === SITE_OTHER_KEY) {
+          otherCheckbox.checked = true;
+        } else {
+          otherCheckbox.checked = false;
+          if (currentSite !== "all") {
+            siteInput.value = currentSite;
+          }
         }
         document.getElementById("newTitle").focus();
       }
@@ -847,6 +929,7 @@
       document.getElementById("editSite").value = target.site || "";
       document.getElementById("editEpisode").value = target.latest_episode || "";
       document.getElementById("editDate").value = target.updated_at || "";
+      document.getElementById("editSiteOther").checked = isItemSiteOther(target);
 
       populateCategorySelect("editCategorySelect", target.category || "manga");
       document.getElementById("editCategoryCustom").value = "";
@@ -872,6 +955,7 @@
       const site = document.getElementById("editSite").value.trim();
       const episode = document.getElementById("editEpisode").value.trim();
       const date = document.getElementById("editDate").value.trim();
+      const isOther = document.getElementById("editSiteOther").checked;
       const catSelect = document.getElementById("editCategorySelect");
       const catCustom = document.getElementById("editCategoryCustom");
 
@@ -911,6 +995,7 @@
         return;
       }
 
+      setItemSiteOther(id, isOther);
       Object.assign(target, updates);
       closeEditPanel();
       render();
@@ -922,6 +1007,7 @@
       const titleInput = document.getElementById("newTitle");
       const urlInput = document.getElementById("newUrl");
       const siteInput = document.getElementById("newSite");
+      const otherCheckbox = document.getElementById("newSiteOther");
       const catSelect = document.getElementById("newCategorySelect");
       const catCustom = document.getElementById("newCategoryCustom");
 
@@ -971,11 +1057,16 @@
         return;
       }
 
+      if (otherCheckbox.checked) {
+        setItemSiteOther(newRecord.id, true);
+      }
+
       items.unshift(newRecord);
       titleInput.value = "";
       urlInput.value = "";
       siteInput.value = "";
       catCustom.value = "";
+      otherCheckbox.checked = false;
       render();
     }
 
@@ -1157,7 +1248,11 @@
 
       const filtered = items.filter(item => {
         if (currentCategory !== "all" && item.category !== currentCategory) return false;
-        if (currentSite !== "all" && item.site !== currentSite) return false;
+        if (currentSite === SITE_OTHER_KEY) {
+          if (!isItemSiteOther(item)) return false;
+        } else if (currentSite !== "all") {
+          if (isItemSiteOther(item) || item.site !== currentSite) return false;
+        }
         if (unreadOnly && item.is_read) return false;
         if (
           keyword &&
