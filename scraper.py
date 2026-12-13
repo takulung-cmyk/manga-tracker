@@ -3,7 +3,7 @@ import os
 import re
 import unicodedata
 from datetime import datetime, timezone
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from zoneinfo import ZoneInfo
 import requests
 from playwright.sync_api import sync_playwright
@@ -162,6 +162,34 @@ def extract_heading_title(page, site: str = "", url: str = "") -> str:
     return ""
 
 
+def extract_comici_thumbnail(page, base_url: str) -> str:
+    selectors = [
+        "img[src*='/series/']",
+        "img[src*='/title/']",
+        "img[src*='comici']",
+        "img[src*='cdn']",
+        "main img",
+        "img",
+    ]
+    for sel in selectors:
+        loc = page.locator(sel)
+        count = min(loc.count(), 15)
+        for idx in range(count):
+            el = loc.nth(idx)
+            src = (el.get_attribute("src") or "").strip()
+            if not src or src.startswith("data:") or "logo" in src.lower() or "icon" in src.lower():
+                continue
+            full_url = urljoin(base_url, src)
+            try:
+                box = el.bounding_box()
+                if box and (box.get("width", 0) < 60 or box.get("height", 0) < 60):
+                    continue
+            except Exception:
+                pass
+            return full_url
+    return ""
+
+
 def parse_valid_date_line(line: str, today_dt) -> str:
     norm = normalize_digits(line).strip()
     norm = re.sub(r"^最新UP!\s*", "", norm).strip()
@@ -306,6 +334,7 @@ def extract_comici_episode_and_date(lines: list[str], work_title: str) -> tuple[
         undated_candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
         return undated_candidates[0][2], ""
 
+    print(f"  [DEBUG COMICI] title={work_title} sample={lines[:30]}")
     return "", ""
 
 
@@ -582,6 +611,9 @@ def extract_metadata(page, url: str, site: str, fallback_title: str):
         thumbnail_url = page.locator('meta[property="og:image"]').first.get_attribute("content", timeout=3000) or ""
     except Exception:
         thumbnail_url = ""
+
+    if not thumbnail_url and is_comici_series_site(site, target_url):
+        thumbnail_url = extract_comici_thumbnail(page, target_url)
 
     body_text = page.inner_text("body")
     lines = [re.sub(r"\s+", " ", line).strip() for line in body_text.splitlines() if line.strip()]
