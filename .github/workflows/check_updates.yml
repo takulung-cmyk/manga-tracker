@@ -2,8 +2,8 @@ name: Check Manga Updates
 
 on:
   schedule:
-    # 毎日 11:00 JST (02:00 UTC)
-    - cron: "0 2 * * *"
+    # 毎日 10:00 JST (01:00 UTC)
+    - cron: "0 1 * * *"
   workflow_dispatch:
 
 jobs:
