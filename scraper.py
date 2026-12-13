@@ -283,7 +283,6 @@ def extract_comici_episode_and_date(lines: list[str], work_title: str) -> tuple[
         if ep_num <= 0:
             continue
 
-        # 話数行の直下（1〜2行目）に日付があるケースを最優先で確認
         found_date = ""
         for offset in (1, 2, -1, -2):
             pos = idx + offset
@@ -566,7 +565,10 @@ def extract_metadata(page, url: str, site: str, fallback_title: str):
         page.wait_for_timeout(1200)
 
     heading_title = extract_heading_title(page, site, target_url)
-    og_title = page.locator('meta[property="og:title"]').get_attribute("content") or ""
+    try:
+        og_title = page.locator('meta[property="og:title"]').first.get_attribute("content", timeout=3000) or ""
+    except Exception:
+        og_title = ""
     page_title = page.title() or ""
 
     title = (
@@ -576,7 +578,10 @@ def extract_metadata(page, url: str, site: str, fallback_title: str):
         or fallback_title
     )
 
-    thumbnail_url = page.locator('meta[property="og:image"]').get_attribute("content") or ""
+    try:
+        thumbnail_url = page.locator('meta[property="og:image"]').first.get_attribute("content", timeout=3000) or ""
+    except Exception:
+        thumbnail_url = ""
 
     body_text = page.inner_text("body")
     lines = [re.sub(r"\s+", " ", line).strip() for line in body_text.splitlines() if line.strip()]
