@@ -45,6 +45,9 @@ SITE_ONLY_TITLES = {
     "カドコミ（コミックウォーカー）｜KADOKAWAの無料漫画が読める！",
     "ComicWalker",
     "チャンピオンクロス",
+    "ヤングチャンピオン",
+    "ヤングアニマル",
+    "キミコミ",
 }
 
 KANJI_DIGITS = {
@@ -107,6 +110,11 @@ def clean_title(raw_title: str) -> str:
     return title
 
 
+def is_placeholder_title(title: str) -> bool:
+    t = (title or "").strip()
+    return not t or bool(re.fullmatch(r"作品\s+\S+", t))
+
+
 def is_yanmaga_site(site: str, url: str) -> bool:
     host = (urlparse(url).hostname or "").lower()
     return "yanmaga.jp" in host or "ヤンマガ" in (site or "")
@@ -120,6 +128,13 @@ def is_magapoke_site(site: str, url: str) -> bool:
 def is_kadocomi_site(site: str, url: str) -> bool:
     host = (urlparse(url).hostname or "").lower()
     return "comic-walker.com" in host or "カドコミ" in (site or "") or "comicwalker" in (site or "").lower()
+
+
+def is_comici_series_site(site: str, url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return any(h in host for h in ("kimicomi.com", "championcross.jp", "youngchampion.jp", "younganimal.com")) or any(
+        s in (site or "") for s in ("キミコミ", "チャンピオンクロス", "ヤングチャンピオン", "ヤングアニマル")
+    )
 
 
 def extract_heading_title(page, site: str = "", url: str = "") -> str:
@@ -180,7 +195,8 @@ def is_noise_line(norm_line: str, today_dt) -> bool:
         "無料", "初回無料", "更新", "新着順", "最初から", "最新話から",
         "もっと見る", "もっと見る∨", "チャージ完了", "試し読み", "レンタル", "購入",
         "話", "コミックス", "最新話を読む", "1話から読む", "フォロー", "お気に入り",
-        "その他の話は公開終了しました", "連載", "最新UP!",
+        "その他の話は公開終了しました", "連載", "最新UP!", "続きから読む", "第1話から読む",
+        "作品情報▼", "単行本情報",
     }
     if norm_line in noise_exact:
         return True
@@ -235,6 +251,63 @@ def normalize_magapoke_url(url: str) -> str:
 
 def is_top_banner_episode_line(norm_line: str) -> bool:
     return bool(re.match(r"^【?(?:第\s*1\s*話|満足度\s*1)(?:】|\s|「|$)", norm_line))
+
+
+def extract_comici_episode_and_date(lines: list[str], work_title: str) -> tuple[str, str]:
+    today_dt = datetime.now(JST).date()
+    norm_title = normalize_digits(work_title or "").strip()
+
+    ep_line_pattern = re.compile(
+        r"^(?:第\s*)?(\d+(?:[\.\-－]\d+)?)\s*(?:話|幕|章|回)?(?:\s|[①-⑳\(（【\[]|$)",
+        re.IGNORECASE,
+    )
+    promo_pattern = re.compile(r"(発売中|予約|単行本宣伝|宣伝マンガ|キャンペーン|予告|PV|コミックス|全\d+冊)")
+
+    dated_candidates = []
+    undated_candidates = []
+
+    for idx, raw_line in enumerate(lines):
+        norm_line = normalize_digits(raw_line).strip()
+        if is_noise_line(norm_line, today_dt):
+            continue
+        if promo_pattern.search(norm_line):
+            continue
+        if norm_title and norm_line == norm_title:
+            continue
+
+        m = ep_line_pattern.match(norm_line)
+        if not m:
+            continue
+
+        ep_num = float(re.split(r"[\-－]", m.group(1))[0])
+        if ep_num <= 0:
+            continue
+
+        # 話数行の直下（1〜2行目）に日付があるケースを最優先で確認
+        found_date = ""
+        for offset in (1, 2, -1, -2):
+            pos = idx + offset
+            if 0 <= pos < len(lines):
+                d_str = parse_valid_date_line(lines[pos], today_dt)
+                if d_str:
+                    found_date = d_str
+                    break
+
+        if found_date:
+            dated_candidates.append((found_date, ep_num, -idx, raw_line))
+        else:
+            undated_candidates.append((ep_num, -idx, raw_line))
+
+    if dated_candidates:
+        dated_candidates.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
+        best_date, _, _, best_ep = dated_candidates[0]
+        return best_ep, best_date
+
+    if undated_candidates:
+        undated_candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        return undated_candidates[0][2], ""
+
+    return "", ""
 
 
 def extract_magapoke_episode_and_date(page, lines: list[str], work_title: str) -> tuple[str, str]:
@@ -484,6 +557,13 @@ def extract_metadata(page, url: str, site: str, fallback_title: str):
             pass
         page.evaluate("window.scrollTo(0, document.body.scrollHeight * 0.4)")
         page.wait_for_timeout(1500)
+    elif is_comici_series_site(site, target_url):
+        try:
+            page.wait_for_selector("text=/202[0-9]\\/\\d{1,2}\\/\\d{1,2}/", timeout=10000)
+        except Exception:
+            pass
+        page.evaluate("window.scrollTo(0, document.body.scrollHeight * 0.35)")
+        page.wait_for_timeout(1200)
 
     heading_title = extract_heading_title(page, site, target_url)
     og_title = page.locator('meta[property="og:title"]').get_attribute("content") or ""
@@ -507,6 +587,8 @@ def extract_metadata(page, url: str, site: str, fallback_title: str):
         latest_episode, published_date = extract_magapoke_episode_and_date(page, lines, title)
     elif is_kadocomi_site(site, target_url):
         latest_episode, published_date = extract_kadocomi_episode_and_date(lines, title)
+    elif is_comici_series_site(site, target_url):
+        latest_episode, published_date = extract_comici_episode_and_date(lines, title)
     else:
         latest_episode, published_date = extract_generic_episode_and_date(lines, title)
 
@@ -555,7 +637,7 @@ def main():
     existing_res = supabase.table("manga_items").select("*").execute()
     existing_map = {row["id"]: row for row in (existing_res.data or [])}
 
-    source_ids = {s["id"] for s in sources}
+    source_map = {s["id"]: s for s in sources}
     extra_sources = [
         {
             "id": row["id"],
@@ -565,7 +647,7 @@ def main():
             "url": row.get("url", ""),
         }
         for row in (existing_res.data or [])
-        if row["id"] not in source_ids and row.get("url")
+        if row["id"] not in source_map and row.get("url")
     ]
     targets = sources + extra_sources
 
@@ -582,13 +664,22 @@ def main():
 
         for src in targets:
             item_id = src["id"]
+            is_in_sources = item_id in source_map
             url = src["url"]
             prev = existing_map.get(item_id)
-            site_name = (prev.get("site") if prev else None) or src.get("site", "")
+
+            if is_in_sources:
+                site_name = src.get("site") or (prev.get("site") if prev else "") or ""
+            else:
+                site_name = (prev.get("site") if prev else None) or src.get("site", "")
+
             print(f"Checking: {item_id} ({site_name}) -> {url}")
 
-            prev_title = prev["title"] if (prev and clean_title(prev.get("title", ""))) else ""
-            base_title = prev_title or src["title"]
+            prev_clean_title = prev["title"] if (prev and clean_title(prev.get("title", ""))) else ""
+            if is_in_sources and not is_placeholder_title(src.get("title", "")):
+                base_title = src["title"]
+            else:
+                base_title = prev_clean_title or src["title"]
 
             try:
                 fetched_title, thumb, latest_ep, pub_date = extract_metadata(
@@ -598,7 +689,11 @@ def main():
                 print(f"  Error fetching {item_id}: {e}")
                 continue
 
-            final_title = fetched_title or base_title
+            if is_in_sources and not is_placeholder_title(src.get("title", "")):
+                final_title = src["title"]
+            else:
+                final_title = fetched_title or base_title
+
             final_thumb = thumb or (prev["thumbnail_url"] if prev else "")
             prev_ep = (prev.get("latest_episode") or "").strip() if prev else ""
             prev_date = (prev.get("updated_at") or "").strip() if prev else ""
