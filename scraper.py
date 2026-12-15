@@ -12,6 +12,8 @@ from supabase import create_client
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_SERVICE_KEY = os.environ["SUPABASE_SERVICE_KEY"]
 DISCORD_WEBHOOK_URL = (os.environ.get("DISCORD_WEBHOOK_URL") or "").strip()
+# Discord通知はデフォルトで無効。戻す場合は DISCORD_NOTIFY_ENABLED=true を設定する。
+DISCORD_NOTIFY_ENABLED = (os.environ.get("DISCORD_NOTIFY_ENABLED") or "").strip().lower() in ("1", "true", "yes")
 CHECKER_APP_URL = (os.environ.get("CHECKER_APP_URL") or "").strip()
 
 supabase = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
@@ -633,6 +635,10 @@ def extract_metadata(page, url: str, site: str, fallback_title: str):
 
 
 def send_discord_update_embed(notified_items: list[dict]) -> None:
+    if not DISCORD_NOTIFY_ENABLED:
+        print("Discord notification is disabled (DISCORD_NOTIFY_ENABLED is not true); skipping.")
+        return
+
     if not notified_items:
         print("No updated items to notify.")
         return
